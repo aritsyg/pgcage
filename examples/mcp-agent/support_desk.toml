@@ -1,0 +1,99 @@
+# examples/mcp-agent: a support desk whose AI agents may read invoices and request refunds.
+#
+# Three opt-in features are switched on, and the demo exercises each of them:
+#   [delegation]                 an orchestrator hands narrower child keys to its sub-agents
+#   [tables.invoices.journal]    every projected refund must have its ledger posting, checked at COMMIT
+#   pools.money_out.override_max an admin can raise one tenant's cap, but never above this bound
+spec = 1
+
+[cage]
+role_prefix = "desk"
+tenancy = "column"
+tenant_type = "text"
+allow_global_approver = false
+require_on_behalf_of = false
+
+[delegation]
+enabled = true
+max_depth = 3
+max_children_per_grant = 8
+
+[tables.invoices]
+schema = "billing"
+table = "invoices"
+owner = "billing_owner"
+tenant = "org_id"
+key = ["org_id", "id"]
+
+[tables.invoices.columns]
+org_id = "plain"
+id = "plain"
+customer_email = "email"
+total_cents = "plain"
+refunded_cents = "plain"
+status = "plain"
+# Free text written by customers. An agent that reads it reads attacker-controlled input.
+memo = "plain"
+
+[tables.invoices.readers.get_invoice]
+mode = "get"
+description = "Fetch one invoice of the current organization (customer email masked)."
+
+[tables.invoices.readers.list_invoices]
+mode = "list"
+max_limit = 20
+filters = ["status"]
+description = "List invoices of the current organization (customer email masked)."
+
+# Commit-time bijection: a projection receipt and its row in ledger.refund_journal must be written in
+# the same transaction with identical evidence, or the COMMIT fails with 23503.
+[tables.invoices.journal]
+schema = "ledger"
+table = "refund_journal"
+owner = "ledger_owner"
+amount_col = "amount_cents"
+
+[pools.money_out]
+kind = "outbox"
+unit = "cents"
+window = "24h"
+cap = 50000
+count = 40
+override_max = 100000
+
+[verbs.refund_invoice]
+kind = "outbox"
+table = "invoices"
+pool = "money_out"
+amount_arg = "amount_cents"
+description = "Request a refund against a paid invoice of the current organization."
+requires_projection = true
+
+[verbs.refund_invoice.args.amount_cents]
+type = "int"
+min = 1
+max = 20000
+
+[verbs.refund_invoice.args.reason]
+type = "text"
+max_len = 120
+
+[verbs.refund_invoice.require.status]
+in = ["paid", "partially_refunded"]
+
+[verbs.refund_invoice.ceiling]
+used = "refunded_cents"
+limit = "total_cents"
+
+[verbs.refund_invoice.approval]
+mode = "threshold"
+auto_max = 5000
+max_single = 20000
+ttl = "15m"
+
+[verbs.refund_invoice.worker]
+max_attempts = 3
+
+# The billing service projects executed refunds into billing.invoices and posts the ledger row.
+[projectors.billing_projector]
+bindings = ["invoices"]

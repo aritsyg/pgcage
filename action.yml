@@ -1,0 +1,170 @@
+name: "pgcage Check & Audit"
+description: "Read-only PostgreSQL migration drift check (`pgcage check`) and posture audit (`pgcage audit`). Works on GitHub Actions and Forgejo/Woodpecker (POSIX runners)."
+branding:
+  icon: "shield"
+  color: "green"
+
+inputs:
+  mode:
+    description: "Execution mode: 'check' (verify against lock file, exits 1 on HARD drift) or 'audit' (posture inventory on any Postgres DB)."
+    required: false
+    default: "check"
+  dsn:
+    description: "Read-only PostgreSQL DSN, preferably <prefix>_auditor. Prefer leaving this empty and setting PGCAGE_AUDITOR_DSN in the job env from a secret. Precedence: PGCAGE_AUDITOR_DSN, then this input, then PGCAGE_ADMIN_DSN (warns: installer credential), then PG* env vars."
+    required: false
+    default: ""
+  lock-file:
+    description: "Path to pgcage.lock.json (read from the base branch in PR checks, not a PR-modified lock)."
+    required: false
+    default: "pgcage.lock.json"
+  spec-file:
+    description: "Optional path to pgcage.toml for compiler-anchored lock/v7 cross-verification (adds the worst-case card to the summary)."
+    required: false
+    default: ""
+  statement-timeout-ms:
+    description: "Read-only check statement timeout in ms (clamped 5000..300000; default 60000)."
+    required: false
+    default: "60000"
+  portable-lock:
+    description: "Treat cluster/DB identity differences from lock as WARN (intended for cross-env CI; 'true' or 'false')."
+    required: false
+    default: "false"
+  roles:
+    description: "Comma- or newline-separated roles to audit in 'audit' mode (e.g. 'anon,authenticated'). PUBLIC is always audited."
+    required: false
+    default: ""
+  schemas:
+    description: "Optional comma- or newline-separated schema allow-list for 'audit' mode."
+    required: false
+    default: ""
+  include-extensions:
+    description: "Include extension-owned objects in 'audit' mode ('true' or 'false')."
+    required: false
+    default: "false"
+  json-out:
+    description: "Output path for the full JSON report. A relative path must stay inside the workspace; a symlink at the destination is refused."
+    required: false
+    default: "pgcage-report.json"
+  summary-md:
+    description: "Optional path to write a Markdown/HTML summary report (also useful on Forgejo or Woodpecker). Same path rules as json-out."
+    required: false
+    default: ""
+  python-version:
+    description: "Optional Python version via actions/setup-python; empty (default, Forgejo-safe) uses preinstalled python3."
+    required: false
+    default: ""
+
+outputs:
+  passed:
+    description: "'true' if check passed (or mode is 'audit'), 'false' on HARD drift."
+    value: ${{ steps.run-pgcage.outputs.passed }}
+  hard-failures:
+    description: "Number of HARD findings (0 in audit mode)."
+    value: ${{ steps.run-pgcage.outputs.hard-failures }}
+  warnings:
+    description: "Number of warning findings (in check mode) or warned rules/notices (in audit mode)."
+    value: ${{ steps.run-pgcage.outputs.warnings }}
+  report-path:
+    description: "Filesystem path of the generated JSON report."
+    value: ${{ steps.run-pgcage.outputs.report-path }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python (optional; skipped by default for Forgejo portability)
+      if: inputs.python-version != ''
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Create isolated venv and install pgcage (env scrubbed, hash-pinned dependencies)
+      id: setup-venv
+      shell: bash
+      env:
+        PGCAGE_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        ACTION_SRC="$PGCAGE_ACTION_PATH"
+        # 1. Scrub every credential before any package is downloaded: libpq PG* variables,
+        #    PGCAGE_* and INPUT_* (DSNs), DATABASE_URL, the CI platform's own tokens
+        #    (GITHUB_TOKEN, ACTIONS_ID_TOKEN_REQUEST_TOKEN / _URL for OIDC, ACTIONS_RUNTIME_TOKEN,
+        #    FORGEJO_TOKEN), cloud credentials (AWS_* and friends), and anything named like a secret.
+        for _v in $(compgen -e); do
+          case "$_v" in
+            PG*|PGCAGE_*|INPUT_*|DATABASE_URL|*_DSN|*_DATABASE_URL) unset "$_v" ;;
+            GITHUB_TOKEN|GH_TOKEN|GH_ENTERPRISE_TOKEN|FORGEJO_TOKEN|GITEA_TOKEN|CI_JOB_TOKEN) unset "$_v" ;;
+            ACTIONS_ID_TOKEN_REQUEST_TOKEN|ACTIONS_ID_TOKEN_REQUEST_URL|ACTIONS_RUNTIME_TOKEN) unset "$_v" ;;
+            ACTIONS_RUNTIME_URL|ACTIONS_CACHE_URL|ACTIONS_RESULTS_URL) unset "$_v" ;;
+            AWS_*|AZURE_*|ARM_*|GOOGLE_*|GCP_*|GCLOUD_*|CLOUDSDK_*|SUPABASE_*|NEON_*|VAULT_*|TF_VAR_*) unset "$_v" ;;
+            *TOKEN*|*SECRET*|*PASSWORD*|*PASSWD*|*CREDENTIAL*|*API_KEY*|*PRIVATE_KEY*) unset "$_v" ;;
+            LD_PRELOAD|LD_LIBRARY_PATH|LD_AUDIT|DYLD_*|PYTHON*) unset "$_v" ;;
+          esac
+        done
+        python3 -I -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' || {
+          echo "::error::pgcage-action: python3 must be Python 3.11 or newer (set the python-version input)"
+          exit 2
+        }
+        VENV_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/pgcage-venv.XXXXXX")"
+        trap '_rc=$?; if [ "$_rc" -ne 0 ]; then rm -rf "$VENV_DIR"; fi' EXIT
+        # 2. Run venv creation and pip under an allowlisted environment. Only what a package
+        #    download can need survives: PATH, HOME, locale, temp dir, proxy and CA settings, and an
+        #    operator-chosen index mirror. With --require-hashes a mirror cannot substitute a package.
+        SAFE_ENV=(env -i "PATH=$PATH" "HOME=${HOME:-/}" "LANG=${LANG:-C.UTF-8}" "TMPDIR=$VENV_DIR")
+        for _k in HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy \
+                  SSL_CERT_FILE SSL_CERT_DIR REQUESTS_CA_BUNDLE PIP_INDEX_URL PIP_CERT PIP_TRUSTED_HOST; do
+          if [ -n "${!_k:-}" ]; then SAFE_ENV+=("$_k=${!_k}"); fi
+        done
+        "${SAFE_ENV[@]}" python3 -I -m venv "$VENV_DIR"
+        # 3. Dependencies come from action-requirements.txt, exported from uv.lock: exact versions,
+        #    sha256-pinned, wheels only. No sdist is built, so no install-time code runs at all.
+        "${SAFE_ENV[@]}" "$VENV_DIR/bin/python" -I -m pip install --quiet --no-cache-dir \
+          --disable-pip-version-check --require-hashes --only-binary=:all: \
+          -r "$ACTION_SRC/action-requirements.txt"
+        # 4. pgcage itself is used straight from the action checkout through a .pth entry: no build
+        #    backend is downloaded or executed. (`python -I` ignores PYTHONPATH but honours .pth.)
+        SITE_DIR="$("${SAFE_ENV[@]}" "$VENV_DIR/bin/python" -I -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+        case "$ACTION_SRC" in
+          /*) ;;
+          *) echo "::error::pgcage-action: unexpected action path"; exit 2 ;;
+        esac
+        printf '%s\n' "$ACTION_SRC/src" > "$SITE_DIR/pgcage_action_src.pth"
+        "${SAFE_ENV[@]}" "$VENV_DIR/bin/python" -B -I -c 'import pgcage.gha_runner'
+        echo "venv=$VENV_DIR" >> "$GITHUB_OUTPUT"
+
+    - name: Run pgcage ci (isolated Python -I, always cleans venv)
+      id: run-pgcage
+      shell: bash
+      env:
+        PGCAGE_VENV: ${{ steps.setup-venv.outputs.venv }}
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_DSN: ${{ inputs.dsn }}
+        INPUT_LOCK_FILE: ${{ inputs.lock-file }}
+        INPUT_SPEC_FILE: ${{ inputs.spec-file }}
+        INPUT_STATEMENT_TIMEOUT_MS: ${{ inputs.statement-timeout-ms }}
+        INPUT_PORTABLE_LOCK: ${{ inputs.portable-lock }}
+        INPUT_ROLES: ${{ inputs.roles }}
+        INPUT_SCHEMAS: ${{ inputs.schemas }}
+        INPUT_INCLUDE_EXTENSIONS: ${{ inputs.include-extensions }}
+        INPUT_JSON_OUT: ${{ inputs.json-out }}
+        INPUT_SUMMARY_MD: ${{ inputs.summary-md }}
+      run: |
+        set -euo pipefail
+        trap 'rm -rf "$PGCAGE_VENV"' EXIT
+        # The check needs a database credential and nothing else. libpq's PG* variables, PGCAGE_*
+        # and this action's own INPUT_* stay (first arm). Everything else that step 1 drops goes
+        # here too: the CI platform's tokens and service URLs, cloud and platform credentials, other
+        # DSNs, anything named like a secret, and every variable that makes the dynamic linker load
+        # code. `python -I` ignores PYTHON*; it does not ignore LD_PRELOAD or LD_LIBRARY_PATH.
+        for _v in $(compgen -e); do
+          case "$_v" in
+            PG*|PGCAGE_*|INPUT_*) ;;
+            GITHUB_TOKEN|GH_TOKEN|GH_ENTERPRISE_TOKEN|FORGEJO_TOKEN|GITEA_TOKEN|CI_JOB_TOKEN) unset "$_v" ;;
+            ACTIONS_ID_TOKEN_REQUEST_TOKEN|ACTIONS_ID_TOKEN_REQUEST_URL|ACTIONS_RUNTIME_TOKEN) unset "$_v" ;;
+            ACTIONS_RUNTIME_URL|ACTIONS_CACHE_URL|ACTIONS_RESULTS_URL) unset "$_v" ;;
+            AWS_*|AZURE_*|ARM_*|GOOGLE_*|GCP_*|GCLOUD_*|CLOUDSDK_*|SUPABASE_*|NEON_*|VAULT_*|TF_VAR_*) unset "$_v" ;;
+            DATABASE_URL|*_DSN|*_DATABASE_URL) unset "$_v" ;;
+            *TOKEN*|*SECRET*|*PASSWORD*|*PASSWD*|*CREDENTIAL*|*API_KEY*|*PRIVATE_KEY*) unset "$_v" ;;
+            LD_PRELOAD|LD_LIBRARY_PATH|LD_AUDIT|DYLD_*|PYTHON*) unset "$_v" ;;
+          esac
+        done
+        "$PGCAGE_VENV/bin/python" -B -I -m pgcage.gha_runner

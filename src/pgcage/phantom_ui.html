@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>pgcage UNCOMMITTABLE — Approve &amp; Undo</title>
+<style nonce="__CSP_NONCE__">
+:root {
+  --bg: #0a0d12;
+  --surface: #121720;
+  --surface-2: #181f2c;
+  --border: #252f42;
+  --text: #edf2f8;
+  --muted: #8b9bb4;
+  --green: #34d399;
+  --green-bg: rgba(52, 211, 153, 0.12);
+  --amber: #fbbf24;
+  --amber-bg: rgba(251, 191, 36, 0.12);
+  --red: #f87171;
+  --red-bg: rgba(248, 113, 113, 0.12);
+  --blue: #60a5fa;
+  --blue-bg: rgba(96, 165, 250, 0.12);
+  --radius: 12px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 14px 14px 40px;
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.badge-lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  background: var(--green-bg);
+  color: var(--green);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+}
+h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.subtitle {
+  color: var(--muted);
+  font-size: 12px;
+}
+.hdr-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--mono);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+}
+.pill.green { color: var(--green); background: var(--green-bg); border-color: rgba(52,211,153,0.3); }
+.pill.amber { color: var(--amber); background: var(--amber-bg); border-color: rgba(251,191,36,0.3); }
+.pill.red { color: var(--red); background: var(--red-bg); border-color: rgba(248,113,113,0.3); }
+.pill.blue { color: var(--blue); background: var(--blue-bg); border-color: rgba(96,165,250,0.3); }
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.tab {
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.tab.active {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--green);
+}
+.btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn.sm { min-height: 36px; padding: 0 12px; font-size: 12px; }
+.btn.approve {
+  background: #059669;
+  border-color: #10b981;
+  color: #fff;
+}
+.btn.deny {
+  background: rgba(248, 113, 113, 0.14);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: var(--red);
+}
+.btn.undo {
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: var(--amber);
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.mono { font-family: var(--mono); font-size: 12px; }
+.muted { color: var(--muted); font-size: 12px; }
+.diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+.diff-row {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-x: auto;
+}
+.diff-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.diff-cols {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+@media (min-width: 680px) {
+  .diff-cols { grid-template-columns: 1fr 1fr; }
+}
+.diff-box {
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.diff-box.before { border-left: 3px solid var(--red); }
+.diff-box.after { border-left: 3px solid var(--green); }
+.kv-line { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
+.kv-k { color: var(--muted); }
+.kv-v.changed { color: var(--amber); font-weight: 700; }
+.kv-v.masked { color: var(--blue); }
+.pager-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+.actions-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.reason-input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  margin-top: 8px;
+}
+.empty {
+  text-align: center;
+  padding: 36px 16px;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+}
+.toast {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--green);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  display: none;
+  z-index: 50;
+}
+.toast.err { border-color: var(--red); color: var(--red); }
+.toast.show { display: block; }
+.hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <span class="badge-lock">25P99 GATE</span>
+      <div>
+        <h1>UNCOMMITTABLE Review</h1>
+        <div class="subtitle">Zero writes commit without your tap &middot; PII masked before review</div>
+      </div>
+    </div>
+    <div class="hdr-actions">
+      <span id="workerBadge" class="pill green">Auto-Apply Ready</span>
+      <button id="refreshBtn" class="btn sm" type="button">Refresh</button>
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button id="tabPending" class="tab active" type="button" role="tab">
+      Pending <span id="pendingCount" class="pill amber">0</span>
+    </button>
+    <button id="tabHistory" class="tab" type="button" role="tab">
+      History &amp; Undo <span id="historyCount" class="pill blue">0</span>
+    </button>
+  </div>
+
+  <main id="pendingPane"></main>
+  <main id="historyPane" class="hidden"></main>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script nonce="__CSP_NONCE__">
+(function () {
+  "use strict";
+  const CSRF = "__CSRF_TOKEN__";
+  let state = { pending: [], history: [], auto_apply: false, can_undo: false };
+  let activeTab = "pending";
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  let toastTimer = null;
+  function showToast(msg, isErr) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.className = "toast show" + (isErr ? " err" : "");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.className = "toast"; }, 4500);
+  }
+
+  async function apiGet(path) {
+    const res = await fetch(path, { credentials: "same-origin" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    return data;
+  }
+
+  async function apiPost(path, body) {
+    const res = await fetch(path, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+        "X-PgCage-CSRF": CSRF,
+      },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    return data;
+  }
+
+  function renderKvBox(label, obj, otherObj, cls) {
+    const box = el("div", "diff-box " + cls);
+    box.appendChild(el("div", "muted", label));
+    if (!obj || typeof obj !== "object") {
+      box.appendChild(el("div", "muted", "(none)"));
+      return box;
+    }
+    const keys = Object.keys(obj).sort();
+    for (const k of keys) {
+      const val = obj[k];
+      const other = otherObj ? otherObj[k] : undefined;
+      const changed = otherObj && JSON.stringify(val) !== JSON.stringify(other);
+      const masked = typeof val === "string" && val.includes("***");
+      const line = el("div", "kv-line");
+      line.appendChild(el("span", "kv-k", k));
+      const vcls = "kv-v" + (changed ? " changed" : "") + (masked ? " masked" : "");
+      line.appendChild(el("span", vcls, val === null ? "NULL" : String(val)));
+      box.appendChild(line);
+    }
+    return box;
+  }
+
+  function makeDiffRowEl(r) {
+    const dr = el("div", "diff-row");
+    const head = el("div", "diff-row-head");
+    const op = String(r.op || "?");
+    const opCls = op === "I" ? "green" : (op === "D" ? "red" : "amber");
+    const opLabel = op === "I" ? "INSERT" : (op === "D" ? "DELETE" : "UPDATE");
+    head.appendChild(el("span", "pill " + opCls, opLabel + " · " + (r.t || "")));
+    head.appendChild(el("span", "muted", "pk=" + (r.pk || "")));
+    dr.appendChild(head);
+
+    const cols = el("div", "diff-cols");
+    if (op === "U") {
+      cols.appendChild(renderKvBox("BEFORE", r.before, r.after, "before"));
+      cols.appendChild(renderKvBox("AFTER", r.after, r.before, "after"));
+    } else if (op === "I") {
+      cols.appendChild(renderKvBox("NEW ROW", r.after, null, "after"));
+    } else {
+      cols.appendChild(renderKvBox("DELETED ROW", r.before, null, "before"));
+    }
+    dr.appendChild(cols);
+    return dr;
+  }
+
+  function renderDiffRows(rows) {
+    const list = el("div", "diff-list");
+    if (!rows || rows.length === 0) {
+      list.appendChild(el("div", "muted", "No preview rows loaded."));
+      return list;
+    }
+    for (const r of rows) {
+      list.appendChild(makeDiffRowEl(r));
+    }
+    return list;
+  }
+
+  function renderPending() {
+    const pane = document.getElementById("pendingPane");
+    pane.textContent = "";
+    const items = state.pending || [];
+    document.getElementById("pendingCount").textContent = String(items.length);
+    if (!items.length) {
+      const emp = el("div", "empty");
+      emp.appendChild(el("div", "", "No drafts awaiting approval."));
+      emp.appendChild(el("div", "muted", "Agent SQL writes are gated at 25P99 until proposed here."));
+      pane.appendChild(emp);
+      return;
+    }
+    for (const item of items) {
+      const card = el("section", "card");
+      const head = el("div", "card-head");
+      const isUndo = item.verb === "phantom_undo" || (item.draft && item.draft.direction === "undo");
+      const left = el("div");
+      left.appendChild(el("span", "pill " + (isUndo ? "amber" : "blue"), isUndo ? "ATOMIC UNDO" : "PHANTOM APPLY"));
+      const hasDraft = Boolean(item.draft && typeof item.draft === "object" && item.draft.display_digest && item.draft.draft_uid);
+      const d = hasDraft ? item.draft : {};
+      const cardDigest = hasDraft ? String(d.display_digest) : "";
+      const draftId = hasDraft ? String(d.draft_uid) : "";
+      const rc = d.row_count || (item.args && item.args.row_count) || 0;
+      left.appendChild(document.createTextNode(" "));
+      left.appendChild(el("span", "pill", rc + (rc === 1 ? " row" : " rows")));
+      head.appendChild(left);
+      head.appendChild(el("span", "mono muted", "sha256:" + String(d.diff_sha256 || "").slice(0, 12)));
+      card.appendChild(head);
+
+      const meta = el("div", "meta-row");
+      meta.appendChild(el("span", "muted", "actor: " + (item.requested_by || d.actor || "-")));
+      if (d.tenant_id && d.tenant_id !== "_") {
+        meta.appendChild(el("span", "pill", "tenant:" + d.tenant_id));
+      }
+      for (const tbl of (d.tables || [])) {
+        const s = (d.summary && d.summary[tbl]) || {};
+        meta.appendChild(el("span", "pill", tbl + " (+" + (s.I || 0) + " ~" + (s.U || 0) + " -" + (s.D || 0) + ")"));
+      }
+      card.appendChild(meta);
+
+      const agentNote = item.args && (item.args.summary || item.args.reason);
+      if (agentNote) {
+        card.appendChild(el("div", "muted", "Agent note (untrusted): " + String(agentNote)));
+      }
+
+      if (!hasDraft) {
+        const warn = el("div", "diff-row");
+        warn.appendChild(el("div", "pill red", "Masked diff failed to load — refresh before approving"));
+        card.appendChild(warn);
+      }
+
+      const rows = (d.page && d.page.rows) || [];
+      const diffList = renderDiffRows(rows);
+      card.appendChild(diffList);
+
+      const totalRows = Number((d.page && d.page.total) || rc || rows.length);
+      let loadedCount = rows.length;
+      let cardValid = hasDraft;
+
+      const reasonInput = el("input", "reason-input");
+      reasonInput.type = "text";
+      reasonInput.placeholder = "Optional review note (e.g. verified 334 customers)";
+
+      const bar = el("div", "actions-bar");
+      const approveBtn = el("button", "btn approve", state.auto_apply ? "Approve & Apply" : "Approve");
+      approveBtn.type = "button";
+      approveBtn.disabled = !hasDraft;
+      const denyBtn = el("button", "btn deny", "Deny");
+      denyBtn.type = "button";
+
+      if (hasDraft && totalRows > loadedCount) {
+        const pager = el("div", "pager-row");
+        const countLabel = el("span", "muted", "Showing " + loadedCount + " of " + totalRows + " rows");
+        const moreBtn = el("button", "btn sm", "Load more rows");
+        moreBtn.type = "button";
+        moreBtn.addEventListener("click", async () => {
+          moreBtn.disabled = true;
+          try {
+            const next = await apiGet("/api/draft?draft_uid=" + encodeURIComponent(draftId) + "&limit=50&offset=" + loadedCount);
+            if (
+              String(next.draft_uid || "") !== draftId
+              || String(next.action_uid || "") !== String(item.action_uid || "")
+              || String(next.display_digest || "") !== cardDigest
+            ) {
+              cardValid = false;
+              approveBtn.disabled = true;
+              showToast("Draft metadata changed while paging — refreshing before approval", true);
+              await refresh();
+              return;
+            }
+            const nextRows = (next.page && next.page.rows) || [];
+            for (const nr of nextRows) diffList.appendChild(makeDiffRowEl(nr));
+            loadedCount += nextRows.length;
+            countLabel.textContent = "Showing " + loadedCount + " of " + totalRows + " rows";
+            if (loadedCount >= totalRows || nextRows.length === 0) {
+              moreBtn.remove();
+            } else {
+              moreBtn.disabled = false;
+            }
+          } catch (err) {
+            showToast(String(err.message || err), true);
+            moreBtn.disabled = false;
+          }
+        });
+        pager.appendChild(countLabel);
+        pager.appendChild(moreBtn);
+        card.appendChild(pager);
+      }
+
+      card.appendChild(reasonInput);
+
+      async function sendDecision(dec) {
+        if (dec === "APPROVED" && (!cardValid || !cardDigest || !draftId)) {
+          showToast("Cannot approve without a verified masked diff — refresh first", true);
+          return;
+        }
+        approveBtn.disabled = true;
+        denyBtn.disabled = true;
+        try {
+          const out = await apiPost("/api/decide", {
+            action_uid: item.action_uid,
+            draft_uid: draftId || (item.args && item.args.draft_uid) || null,
+            decision: dec,
+            reason: reasonInput.value || "",
+            display_digest: dec === "APPROVED" ? cardDigest : (cardDigest || null),
+          });
+          if (out.applied && out.applied.status === "QUEUED_BEHIND_OTHER") {
+            showToast("Approved (queued behind " + String(out.applied.queued_head_action_uid || "").slice(0, 8) + "; no other action was executed)");
+          } else if (out.applied && out.applied.ok) {
+            showToast("Approved & applied atomically (" + out.applied.row_count + " row(s) in " + out.applied.elapsed_ms + "ms)");
+          } else if (out.applied && !out.applied.ok) {
+            showToast("Approved, apply refused: " + (out.applied.code || out.applied.error), true);
+          } else {
+            showToast("Decision recorded: " + dec);
+          }
+          await refresh();
+        } catch (err) {
+          showToast(String(err.message || err), true);
+          approveBtn.disabled = !cardValid;
+          denyBtn.disabled = false;
+        }
+      }
+
+      approveBtn.addEventListener("click", () => sendDecision("APPROVED"));
+      denyBtn.addEventListener("click", () => sendDecision("DENIED"));
+      bar.appendChild(approveBtn);
+      bar.appendChild(denyBtn);
+      card.appendChild(bar);
+      pane.appendChild(card);
+    }
+  }
+
+  function renderHistory() {
+    const pane = document.getElementById("historyPane");
+    pane.textContent = "";
+    const items = state.history || [];
+    document.getElementById("historyCount").textContent = String(items.length);
+    if (!items.length) {
+      const emp = el("div", "empty", "No applied phantom changes yet.");
+      pane.appendChild(emp);
+      return;
+    }
+    for (const h of items) {
+      const card = el("section", "card");
+      const head = el("div", "card-head");
+      const left = el("div");
+      const isUndo = h.direction === "undo";
+      left.appendChild(el("span", "pill " + (isUndo ? "amber" : "green"), isUndo ? "UNDONE" : "APPLIED"));
+      left.appendChild(document.createTextNode(" "));
+      left.appendChild(el("span", "pill", (h.row_count || 0) + " rows"));
+      if (h.undone_by_action_uid) {
+        left.appendChild(document.createTextNode(" "));
+        left.appendChild(el("span", "pill red", "Already Reversed"));
+      }
+      head.appendChild(left);
+      head.appendChild(el("span", "mono muted", "sha256:" + String(h.diff_sha256 || "").slice(0, 12)));
+      card.appendChild(head);
+
+      const meta = el("div", "meta-row");
+      meta.appendChild(el("span", "mono muted", "action:" + String(h.action_uid || "").slice(0, 13)));
+      meta.appendChild(el("span", "muted", "approved by: " + (h.applied_by || "-")));
+      if (h.applied_at) meta.appendChild(el("span", "muted", String(h.applied_at)));
+      card.appendChild(meta);
+
+      if (state.can_undo && !h.undone_by_action_uid) {
+        const undoBtn = el("button", "btn undo", "Propose Atomic Undo");
+        undoBtn.type = "button";
+        undoBtn.addEventListener("click", async () => {
+          undoBtn.disabled = true;
+          try {
+            await apiPost("/api/undo", { target_action_uid: h.action_uid });
+            showToast("Atomic undo draft created — switch to Pending to approve!");
+            setTab("pending");
+            await refresh();
+          } catch (err) {
+            showToast(String(err.message || err), true);
+            undoBtn.disabled = false;
+          }
+        });
+        card.appendChild(undoBtn);
+      }
+      pane.appendChild(card);
+    }
+  }
+
+  function setTab(name) {
+    activeTab = name;
+    document.getElementById("tabPending").className = "tab" + (name === "pending" ? " active" : "");
+    document.getElementById("tabHistory").className = "tab" + (name === "history" ? " active" : "");
+    document.getElementById("pendingPane").className = name === "pending" ? "" : "hidden";
+    document.getElementById("historyPane").className = name === "history" ? "" : "hidden";
+  }
+
+  async function refresh() {
+    try {
+      state = await apiGet("/api/state");
+      const wb = document.getElementById("workerBadge");
+      wb.textContent = state.auto_apply ? "Auto-Apply Ready" : "Approve-Only Mode";
+      wb.className = "pill " + (state.auto_apply ? "green" : "blue");
+      renderPending();
+      renderHistory();
+    } catch (err) {
+      showToast(String(err.message || err), true);
+    }
+  }
+
+  document.getElementById("tabPending").addEventListener("click", () => setTab("pending"));
+  document.getElementById("tabHistory").addEventListener("click", () => setTab("history"));
+  document.getElementById("refreshBtn").addEventListener("click", refresh);
+
+  if (window.__PHANTOM_PREVIEW_STATE__) {
+    state = window.__PHANTOM_PREVIEW_STATE__;
+    renderPending();
+    renderHistory();
+  } else {
+    refresh();
+  }
+})();
+</script>
+</body>
+</html>

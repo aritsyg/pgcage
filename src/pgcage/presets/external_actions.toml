@@ -1,0 +1,61 @@
+# pgcage v0.5.0 built-in preset: zero-table, single-tenant external actions gate
+# Demonstrates: 0 bound app tables (10 fixed roles), single-tenant mode (sentinel '_'),
+# human-approved deployment gate, and rate-capped webhook rotation.
+spec = 1
+
+[cage]
+role_prefix = "ops"
+tenancy = "single"
+allow_global_approver = false
+require_on_behalf_of = false
+
+[pools.deploys]
+kind = "outbox"
+unit = "count"
+window = "24h"
+count = 10
+
+[pools.secret_ops]
+kind = "outbox"
+unit = "count"
+window = "24h"
+count = 5
+
+[verbs.trigger_prod_deploy]
+kind = "outbox"
+pool = "deploys"
+subject_arg = "service"
+description = "Request a production deployment (always requires four-eyes human approval)."
+
+[verbs.trigger_prod_deploy.args.service]
+type = "enum"
+values = ["api", "worker", "web"]
+
+[verbs.trigger_prod_deploy.args.git_sha]
+type = "format"
+format = "ascii_token"
+max_len = 40
+
+[verbs.trigger_prod_deploy.approval]
+mode = "human"
+ttl = "1h"
+
+[verbs.trigger_prod_deploy.worker]
+max_attempts = 1
+
+[verbs.rotate_webhook_secret]
+kind = "outbox"
+pool = "secret_ops"
+subject_arg = "target"
+description = "Queue an automated webhook signing-secret rotation."
+
+[verbs.rotate_webhook_secret.args.target]
+type = "enum"
+values = ["stripe", "github", "forgejo"]
+
+[verbs.rotate_webhook_secret.approval]
+mode = "auto"
+ttl = "15m"
+
+[verbs.rotate_webhook_secret.worker]
+max_attempts = 3

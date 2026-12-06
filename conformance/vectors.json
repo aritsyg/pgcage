@@ -1,0 +1,5454 @@
+{
+  "format": "pgcage.conformance/v1",
+  "pgcage_version": "0.7.0",
+  "wire_version": 1,
+  "preset": "saas_support",
+  "description": "Language-neutral wire-contract conformance vectors for the frozen pgcage *_v1 SQL entrypoints (saas_support preset). Any PostgreSQL driver in any language must produce exactly these results against direct PostgreSQL AND through PgBouncer pool_mode=transaction.",
+  "runner_contract": {
+    "order": "Run vectors in file order on ONE dedicated connection per role; captures are global and later vectors depend on earlier ones.",
+    "roles": {
+      "exec": "<prefix>_exec login (agent plane)",
+      "approver": "<prefix>_approver login (approver plane)",
+      "worker": "<prefix>_worker login (worker plane)",
+      "projector": "enrolled [projectors.<role>] app-table owner (billing_owner)",
+      "journal_owner": "owner of the [tables.<key>.journal] table (v07 only). Projectors only INSERT postings (the starter journal DDL grants them INSERT, SELECT); the vectors that tamper with a committed posting run as the owner, the one role allowed to try",
+      "agent_issuer": "<prefix>_agent_issuer login",
+      "admin": "<prefix>_admin login"
+    },
+    "call": "Execute exactly ONE statement: SELECT <call> AS res, pg_catalog.pg_backend_pid() AS pid. `res` is the result (jsonb -> JSON value, boolean -> JSON boolean, text -> JSON string, SQL NULL -> null); `pid` is recorded per role for backend-hop accounting.",
+    "exec": "Execute the statement verbatim (BEGIN / COMMIT / ROLLBACK / app DML); `expect.rowcount` is the affected-row count.",
+    "params": "Positional $1..$n, each used exactly once in ascending order. EVERY parameter is sent as text (untyped) and the SQL carries the explicit ::pg_catalog.* cast. A string is sent after ${var} substitution; null is SQL NULL; {\"json\": v} is sent as the compact JSON serialization of v after substitution.",
+    "substitution": "${name} resolves from harness-provided vars, then captures. A string that is exactly one ${name} takes the variable's JSON value with its type preserved (inside {\"json\": ...} and in expectations); otherwise the value is interpolated as text (integral numbers without a fraction). $regex patterns are never substituted.",
+    "capture": "{\"name\": \"dotted.path\"} stores a value from the step result (array elements by index). Use an empty dotted path to capture the whole result.",
+    "prepared_statements": "Use unnamed extended queries for bearer-token calls (psycopg prepare_threshold=None, pgx QueryExecModeExec, node-pg unnamed bind parameters). Simple protocol interpolates tokens into SQL text. Named protocol statements require pooler tracking.",
+    "matchers": {
+      "scalar": "strict JSON equality (numbers compare numerically)",
+      "object": "subset match: every expected key must match; extra result keys are allowed",
+      "array": "same length, element-wise match",
+      "$exact": "object with EXACTLY these keys, each matching",
+      "$regex": "string matching the regular expression (RE2-compatible subset, author-anchored)",
+      "$type": "JSON type: string | number | boolean | null | object | array",
+      "$len": "array length",
+      "$contains": "array containing an element matching each listed matcher",
+      "combination": "$len and $contains may be combined in one matcher object"
+    },
+    "error": "expect.error.sqlstate must equal the 5-character SQLSTATE; expect.error.message matches the primary message. A step without expect.error must succeed. If specified, expect.error.constraint matches the PostgreSQL constraint field. For a deferred violation the error belongs to the COMMIT step. Race fixtures can provide both result and error expectations when either outcome is valid.",
+    "report": "A runner reports, per vector, id + ok + error, and per role the backend PID of every call in order (direct session: one PID; transaction pooler: the PIDs change between statements).",
+    "subject_key": "kind=subject_key vectors need no database: decode `framed` with the language's strict v1 decoder and compare [tag, value] pairs, or require a decode error.",
+    "profiles": "legacy runs untagged cases against the unmodified preset; v07 also runs profile=v07 cases against the delegation-enabled, journal-bound preset with bounded overrides.",
+    "tokens": "A vector's generate_tokens names generate fresh local pgc1_ bearers. For each name the runner stores the bearer and <name>_sha, the lowercase SHA-256 hex digest of the full bearer.",
+    "canonical_args": "kind=canonical_args uses canonicalization_spec and compares canonical UTF-8 JSONB text and SHA-256 or the exact validation reason. repeat_x expands counts to string lengths. render_only checks JSONB rendering. An optional capture_sha256 names the digest for later steps."
+  },
+  "fixtures": {
+    "note": "The harness provisions a FRESH pair of tenants per run from this section and passes every `var` (plus `run`, `spec_sha256`, `compiled_sha256`) to the runner. UUIDs are random per run; `uuid_order` lists vars whose UUIDs must sort ascending.",
+    "vars": [
+      "run",
+      "spec_sha256",
+      "compiled_sha256",
+      "org_a",
+      "org_b",
+      "acct_a1",
+      "acct_a2",
+      "acct_a3",
+      "acct_b1",
+      "inv_a1",
+      "inv_a2",
+      "inv_b1",
+      "tok_agent_a",
+      "tok_agent_a2",
+      "tok_agent_b",
+      "tok_approver",
+      "tok_approver_self",
+      "tok_approver_obo"
+    ],
+    "run": "8..24 chars of [a-z0-9_], unique per run (operation_id suffix)",
+    "uuid_order": [
+      [
+        "acct_a1",
+        "acct_a2",
+        "acct_a3"
+      ],
+      [
+        "inv_a1",
+        "inv_a2"
+      ]
+    ],
+    "tenants": [
+      "org_a",
+      "org_b"
+    ],
+    "accounts": [
+      {
+        "var": "acct_a1",
+        "tenant": "org_a",
+        "display_name": "Acme One",
+        "billing_email": "alice@acme.example",
+        "phone": "+15551234567",
+        "plan": "pro",
+        "status": "active",
+        "credit_balance_cents": 0
+      },
+      {
+        "var": "acct_a2",
+        "tenant": "org_a",
+        "display_name": "Acme Two",
+        "billing_email": "bob@acme.example",
+        "phone": "+15559876543",
+        "plan": "free",
+        "status": "active",
+        "credit_balance_cents": 0
+      },
+      {
+        "var": "acct_a3",
+        "tenant": "org_a",
+        "display_name": "Acme Three",
+        "billing_email": "carol@acme.example",
+        "phone": "+15550001111",
+        "plan": "pro",
+        "status": "suspended",
+        "credit_balance_cents": 0
+      },
+      {
+        "var": "acct_b1",
+        "tenant": "org_b",
+        "display_name": "Beta One",
+        "billing_email": "zed@beta.example",
+        "phone": "+15552223333",
+        "plan": "pro",
+        "status": "active",
+        "credit_balance_cents": 0
+      }
+    ],
+    "invoices": [
+      {
+        "var": "inv_a1",
+        "tenant": "org_a",
+        "account": "acct_a1",
+        "total_cents": 40000,
+        "refunded_cents": 0,
+        "status": "paid",
+        "issued_at": "2025-06-15T12:00:00Z"
+      },
+      {
+        "var": "inv_a2",
+        "tenant": "org_a",
+        "account": "acct_a1",
+        "total_cents": 90000,
+        "refunded_cents": 0,
+        "status": "paid",
+        "issued_at": "2025-06-15T12:00:00Z"
+      },
+      {
+        "var": "inv_b1",
+        "tenant": "org_b",
+        "account": "acct_b1",
+        "total_cents": 10000,
+        "refunded_cents": 0,
+        "status": "paid",
+        "issued_at": "2025-06-15T12:00:00Z"
+      }
+    ],
+    "agent_grants": [
+      {
+        "var": "tok_agent_a",
+        "tenant": "org_a",
+        "actor": "agent_alpha",
+        "on_behalf_of": "user_alice",
+        "scopes": [
+          "read:get_account",
+          "read:list_accounts",
+          "read:get_invoice",
+          "read:list_invoices",
+          "verb:refund_invoice",
+          "verb:issue_account_credit",
+          "verb:send_customer_email",
+          "verb:notify_partner",
+          "verb:dispute_hold"
+        ],
+        "ttl_seconds": 900
+      },
+      {
+        "var": "tok_agent_a2",
+        "tenant": "org_a",
+        "actor": "agent_bravo",
+        "on_behalf_of": "user_dave",
+        "scopes": [
+          "read:get_account",
+          "read:list_accounts",
+          "read:get_invoice",
+          "read:list_invoices",
+          "verb:refund_invoice",
+          "verb:issue_account_credit",
+          "verb:send_customer_email",
+          "verb:notify_partner",
+          "verb:dispute_hold"
+        ],
+        "ttl_seconds": 900
+      },
+      {
+        "var": "tok_agent_b",
+        "tenant": "org_b",
+        "actor": "agent_alpha",
+        "on_behalf_of": "user_alice",
+        "scopes": [
+          "read:get_account",
+          "read:list_accounts",
+          "read:get_invoice",
+          "read:list_invoices",
+          "verb:refund_invoice",
+          "verb:issue_account_credit",
+          "verb:send_customer_email",
+          "verb:notify_partner",
+          "verb:dispute_hold"
+        ],
+        "ttl_seconds": 900
+      }
+    ],
+    "approver_grants": [
+      {
+        "var": "tok_approver",
+        "tenant": "org_a",
+        "actor": "mgr_carol",
+        "scopes": [
+          "approve:refund_invoice",
+          "approve:issue_account_credit",
+          "release:dispute_hold"
+        ],
+        "ttl_seconds": 900
+      },
+      {
+        "var": "tok_approver_self",
+        "tenant": "org_a",
+        "actor": "agent_alpha",
+        "scopes": [
+          "approve:refund_invoice",
+          "release:dispute_hold"
+        ],
+        "ttl_seconds": 900
+      },
+      {
+        "var": "tok_approver_obo",
+        "tenant": "org_a",
+        "actor": "user_alice",
+        "scopes": [
+          "approve:refund_invoice"
+        ],
+        "ttl_seconds": 900
+      }
+    ],
+    "preconditions": [
+      "saas_support preset installed unmodified (money_out cap 50000 / count 40 per tenant per 24h)",
+      "no claimable (APPROVED / expired CLAIMED) refund_invoice or notify_partner action exists before the run"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "codec.subject_key.uuid_and_int8",
+      "title": "Byte-length-framed v1 subject_key codec: uuid and int8",
+      "kind": "subject_key",
+      "framed": "1|u:36:11111111-1111-1111-1111-111111111111|i8:2:42",
+      "expect": {
+        "parts": [
+          [
+            "u",
+            "11111111-1111-1111-1111-111111111111"
+          ],
+          [
+            "i8",
+            "42"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "codec.subject_key.int8_above_2_53",
+      "title": "An int8 key component above 2^53 stays exact decimal text (a JSON number would round it to a neighbouring row)",
+      "kind": "subject_key",
+      "framed": "1|t:4:acme|i8:16:9007199254740993",
+      "expect": {
+        "parts": [
+          [
+            "t",
+            "acme"
+          ],
+          [
+            "i8",
+            "9007199254740993"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "codec.subject_key.text_with_delimiters",
+      "title": "Byte-length-framed v1 subject_key codec: text with delimiters",
+      "kind": "subject_key",
+      "framed": "1|t:5:a|b:c|i4:1:7",
+      "expect": {
+        "parts": [
+          [
+            "t",
+            "a|b:c"
+          ],
+          [
+            "i4",
+            "7"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "codec.subject_key.multibyte_utf8_byte_length",
+      "title": "Byte-length-framed v1 subject_key codec: multibyte utf8 byte length",
+      "kind": "subject_key",
+      "framed": "1|t:6:héllo|i2:2:-1",
+      "expect": {
+        "parts": [
+          [
+            "t",
+            "héllo"
+          ],
+          [
+            "i2",
+            "-1"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "codec.subject_key.rejects_bad_version",
+      "title": "Byte-length-framed v1 subject_key codec: rejects bad version",
+      "kind": "subject_key",
+      "framed": "2|u:1:x",
+      "expect": {
+        "error": true
+      }
+    },
+    {
+      "id": "codec.subject_key.rejects_unknown_tag",
+      "title": "Byte-length-framed v1 subject_key codec: rejects unknown tag",
+      "kind": "subject_key",
+      "framed": "1|x:1:a",
+      "expect": {
+        "error": true
+      }
+    },
+    {
+      "id": "codec.subject_key.rejects_truncated_value",
+      "title": "Byte-length-framed v1 subject_key codec: rejects truncated value",
+      "kind": "subject_key",
+      "framed": "1|t:9:short",
+      "expect": {
+        "error": true
+      }
+    },
+    {
+      "id": "codec.subject_key.rejects_non_numeric_length",
+      "title": "Byte-length-framed v1 subject_key codec: rejects non numeric length",
+      "kind": "subject_key",
+      "framed": "1|t:+1:a",
+      "expect": {
+        "error": true
+      }
+    },
+    {
+      "id": "codec.subject_key.rejects_leading_zero_length",
+      "title": "Byte-length-framed v1 subject_key codec: rejects a length with a leading zero",
+      "kind": "subject_key",
+      "framed": "1|t:01:a",
+      "expect": {
+        "error": true
+      }
+    },
+    {
+      "id": "codec.subject_key.rejects_trailing_separator",
+      "title": "Byte-length-framed v1 subject_key codec: rejects trailing separator",
+      "kind": "subject_key",
+      "framed": "1|t:1:a|",
+      "expect": {
+        "error": true
+      }
+    },
+    {
+      "id": "codec.subject_key.rejects_missing_separator",
+      "title": "Byte-length-framed v1 subject_key codec: rejects missing separator",
+      "kind": "subject_key",
+      "framed": "1|t:1:ab",
+      "expect": {
+        "error": true
+      }
+    },
+    {
+      "id": "codec.subject_key.rejects_empty",
+      "title": "Byte-length-framed v1 subject_key codec: rejects empty",
+      "kind": "subject_key",
+      "framed": "1|",
+      "expect": {
+        "error": true
+      }
+    },
+    {
+      "id": "codec.subject_key.oversized_length",
+      "title": "Reject a framed length that could overflow an int",
+      "kind": "subject_key",
+      "framed": "1|t:9223372036854775807:a",
+      "expect": {
+        "error": true
+      }
+    },
+    {
+      "id": "codec.subject_key.split_utf8",
+      "title": "Reject a component cut inside a UTF-8 sequence",
+      "kind": "subject_key",
+      "framed": "1|t:1:é",
+      "expect": {
+        "error": true
+      }
+    },
+    {
+      "id": "codec.subject_key.non_ascii_tag",
+      "title": "Reject a non-ASCII tag",
+      "kind": "subject_key",
+      "framed": "1|ô:1:x",
+      "expect": {
+        "error": true
+      }
+    },
+    {
+      "id": "codec.subject_key.over_four_parts",
+      "title": "Reject more than four components",
+      "kind": "subject_key",
+      "framed": "1|t:1:x|t:1:x|t:1:x|t:1:x|t:1:x",
+      "expect": {
+        "error": true
+      }
+    },
+    {
+      "id": "codec.subject_key.oversized_frame",
+      "title": "Reject a frame exceeding 1100 UTF-8 bytes",
+      "kind": "subject_key",
+      "framed": "1|t:256:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|t:256:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|t:256:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|t:400:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "expect": {
+        "error": true
+      }
+    },
+    {
+      "id": "describe.digest_and_scope_discovery",
+      "profile": "legacy",
+      "title": "describe_v1 returns wire_version, pinned spec/compiled digests and every reader/verb scope (zero free text)",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "agent_api.describe_v1($1::pg_catalog.text)",
+          "params": [
+            "${tok_agent_a}"
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "wire_version": 1,
+                "spec_rev": {
+                  "$type": "number"
+                },
+                "spec_sha256": "${spec_sha256}",
+                "compiled_sha256": "${compiled_sha256}",
+                "scopes": {
+                  "$len": 9,
+                  "$contains": [
+                    "read:get_account",
+                    "read:list_accounts",
+                    "read:get_invoice",
+                    "read:list_invoices",
+                    "verb:refund_invoice",
+                    "verb:issue_account_credit",
+                    "verb:send_customer_email",
+                    "verb:notify_partner",
+                    "verb:dispute_hold"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "describe.digest_and_scope_discovery_v07",
+      "profile": "v07",
+      "title": "describe_v1 returns wire_version, digests, scopes, and delegation metadata when [delegation] is enabled",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "agent_api.describe_v1($1::pg_catalog.text)",
+          "params": [
+            "${tok_agent_a}"
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "wire_version": 1,
+                "spec_rev": {
+                  "$type": "number"
+                },
+                "spec_sha256": "${spec_sha256}",
+                "compiled_sha256": "${compiled_sha256}",
+                "scopes": {
+                  "$len": 9,
+                  "$contains": [
+                    "read:get_account",
+                    "read:list_accounts",
+                    "read:get_invoice",
+                    "read:list_invoices",
+                    "verb:refund_invoice",
+                    "verb:issue_account_credit",
+                    "verb:send_customer_email",
+                    "verb:notify_partner",
+                    "verb:dispute_hold"
+                  ]
+                },
+                "delegable": false,
+                "delegation_depth": 0,
+                "max_delegation_depth": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "describe.unknown_token_28000",
+      "title": "describe_v1 rejects an unknown grant token with GRANT_INVALID",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "agent_api.describe_v1($1::pg_catalog.text)",
+          "params": [
+            "pgc1_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "28000",
+              "message": "GRANT_INVALID"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "describe.isolation_55000",
+      "title": "Grant-authenticated calls require READ COMMITTED (ISOLATION under REPEATABLE READ)",
+      "steps": [
+        {
+          "role": "exec",
+          "exec": "BEGIN ISOLATION LEVEL REPEATABLE READ",
+          "params": []
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.describe_v1($1::pg_catalog.text)",
+          "params": [
+            "${tok_agent_a}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "55000",
+              "message": "ISOLATION"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "exec": "ROLLBACK",
+          "params": []
+        }
+      ]
+    },
+    {
+      "id": "read.get_account_masks_pii",
+      "title": "get_v1 returns ONLY contract columns with email/last4 masks (no org_id, no secret_ssn, no raw PII)",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "agent_api.get_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "get_account",
+            {
+              "json": {
+                "id": "${acct_a1}"
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": true,
+                "row": {
+                  "$exact": {
+                    "id": "${acct_a1}",
+                    "display_name": "Acme One",
+                    "billing_email": "a***@acme.example",
+                    "phone": "***4567",
+                    "plan": "pro",
+                    "status": "active",
+                    "credit_balance_cents": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "read.get_invoice_composite_key_year_mask",
+      "title": "get_v1 on a composite (org_id, id) key takes non-tenant key columns only and masks issued_at to its year",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "agent_api.get_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "get_invoice",
+            {
+              "json": {
+                "id": "${inv_a1}"
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": true,
+                "row": {
+                  "$exact": {
+                    "id": "${inv_a1}",
+                    "account_id": "${acct_a1}",
+                    "total_cents": 40000,
+                    "refunded_cents": 0,
+                    "status": "paid",
+                    "issued_at": 2025
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "read.get_cross_tenant_p0404",
+      "title": "get_v1 with another tenant's key is indistinguishable from a missing row",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "agent_api.get_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_b}",
+            "get_invoice",
+            {
+              "json": {
+                "id": "${inv_a1}"
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0404",
+              "message": "NOT_FOUND"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.get_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_b}",
+            "get_account",
+            {
+              "json": {
+                "id": "${acct_a1}"
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0404",
+              "message": "NOT_FOUND"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "read.get_tenant_column_in_key_22023",
+      "title": "The tenant column is derived from the grant and is rejected in p_key",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "agent_api.get_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "get_invoice",
+            {
+              "json": {
+                "id": "${inv_a1}",
+                "org_id": "${org_a}"
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:unknown_key"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "read.unknown_reader_22023",
+      "title": "Unknown reader names fail closed",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "agent_api.get_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "get_everything",
+            {
+              "json": {
+                "id": "${inv_a1}"
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "UNKNOWN_READER"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "read.list_accounts_cursor_pagination",
+      "title": "list_v1 keyset pagination: limit + next_after cursor walks every masked row exactly once",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "agent_api.list_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "list_accounts",
+            {
+              "json": {
+                "limit": 2
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": true,
+                "count": 2,
+                "rows": [
+                  {
+                    "$exact": {
+                      "id": "${acct_a1}",
+                      "display_name": "Acme One",
+                      "billing_email": "a***@acme.example",
+                      "phone": "***4567",
+                      "plan": "pro",
+                      "status": "active",
+                      "credit_balance_cents": 0
+                    }
+                  },
+                  {
+                    "$exact": {
+                      "id": "${acct_a2}",
+                      "display_name": "Acme Two",
+                      "billing_email": "b***@acme.example",
+                      "phone": "***6543",
+                      "plan": "free",
+                      "status": "active",
+                      "credit_balance_cents": 0
+                    }
+                  }
+                ],
+                "next_after": {
+                  "$exact": {
+                    "id": "${acct_a2}"
+                  }
+                }
+              }
+            }
+          },
+          "capture": {
+            "accounts_cursor": "next_after"
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.list_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "list_accounts",
+            {
+              "json": {
+                "limit": 2,
+                "after": "${accounts_cursor}"
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": true,
+                "count": 1,
+                "rows": [
+                  {
+                    "$exact": {
+                      "id": "${acct_a3}",
+                      "display_name": "Acme Three",
+                      "billing_email": "c***@acme.example",
+                      "phone": "***1111",
+                      "plan": "pro",
+                      "status": "suspended",
+                      "credit_balance_cents": 0
+                    }
+                  }
+                ],
+                "next_after": null
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "read.list_accounts_equality_filter",
+      "title": "list_v1 declared equality filters are top-level p_args keys",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "agent_api.list_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "list_accounts",
+            {
+              "json": {
+                "limit": 50,
+                "status": "suspended"
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": true,
+                "count": 1,
+                "rows": [
+                  {
+                    "$exact": {
+                      "id": "${acct_a3}",
+                      "display_name": "Acme Three",
+                      "billing_email": "c***@acme.example",
+                      "phone": "***1111",
+                      "plan": "pro",
+                      "status": "suspended",
+                      "credit_balance_cents": 0
+                    }
+                  }
+                ],
+                "next_after": null
+              }
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.list_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "list_accounts",
+            {
+              "json": {
+                "limit": 50,
+                "plan": "pro",
+                "status": "active"
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": true,
+                "count": 1,
+                "rows": [
+                  {
+                    "$exact": {
+                      "id": "${acct_a1}",
+                      "display_name": "Acme One",
+                      "billing_email": "a***@acme.example",
+                      "phone": "***4567",
+                      "plan": "pro",
+                      "status": "active",
+                      "credit_balance_cents": 0
+                    }
+                  }
+                ],
+                "next_after": null
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "read.list_invoices_tenant_scoped",
+      "title": "list_v1 only ever returns the grant's tenant rows",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "agent_api.list_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "list_invoices",
+            {
+              "json": {
+                "limit": 50
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "count": 2,
+              "rows": [
+                {
+                  "id": "${inv_a1}"
+                },
+                {
+                  "id": "${inv_a2}"
+                }
+              ],
+              "next_after": null
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.list_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_b}",
+            "list_invoices",
+            {
+              "json": {
+                "limit": 50
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "count": 1,
+              "rows": [
+                {
+                  "id": "${inv_b1}"
+                }
+              ],
+              "next_after": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "read.list_limit_over_max_22023",
+      "title": "list_v1 rejects limit above the reader's max_limit and undeclared filters",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "agent_api.list_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "list_accounts",
+            {
+              "json": {
+                "limit": 51
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:limit"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.list_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "list_accounts",
+            {
+              "json": {
+                "limit": 5,
+                "billing_email": "alice@acme.example"
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:unknown_key"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.auto_approve_at_or_below_auto_max",
+      "title": "threshold verb: amount <= auto_max is admitted APPROVED and reserves pool budget",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "auto_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1200,
+                  "reason": "duplicate charge"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "status": "APPROVED",
+              "verb": "refund_invoice",
+              "pool": "money_out",
+              "action_uid": {
+                "$regex": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "action_id": {
+                "$type": "number"
+              },
+              "expires_at": {
+                "$type": "string"
+              },
+              "budget_cap_units": 50000,
+              "budget_cap_count": 40,
+              "budget_used_units": 1200,
+              "budget_used_count": 1
+            }
+          },
+          "capture": {
+            "r1_uid": "action_uid",
+            "r1_id": "action_id"
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.replay_same_actor_same_args",
+      "title": "Same actor + same operation_id + same args returns REPLAY of the original action (no double reservation)",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "auto_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1200,
+                  "reason": "duplicate charge"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": true,
+                "status": "REPLAY",
+                "action_status": "APPROVED",
+                "verb": "refund_invoice",
+                "pool": "money_out",
+                "action_uid": "${r1_uid}",
+                "action_id": "${r1_id}",
+                "external_ref": null
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.replay_changed_args_p0409",
+      "title": "Reusing an operation_id with different args is a CONFLICT, never a silent replay",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "auto_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1300,
+                  "reason": "duplicate charge"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0409",
+              "message": "CONFLICT"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.cross_actor_replay_rejected_p0409",
+      "title": "Another actor in the same tenant cannot replay or learn about an operation_id it does not own",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a2}",
+            "refund_invoice",
+            "auto_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1200,
+                  "reason": "duplicate charge"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0409",
+              "message": "CONFLICT"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.cross_tenant_subject_p0404",
+      "title": "A grant for another tenant cannot target (or probe) this tenant's rows",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_b}",
+            "refund_invoice",
+            "xten_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1200,
+                  "reason": "duplicate charge"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0404",
+              "message": "NOT_FOUND_OR_INELIGIBLE"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_b}",
+            "refund_invoice",
+            "auto_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1200,
+                  "reason": "duplicate charge"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0404",
+              "message": "NOT_FOUND_OR_INELIGIBLE"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.approval_gated_above_auto_max",
+      "title": "threshold verb: amount > auto_max is admitted AWAITING_APPROVAL",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "gate_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 6000,
+                  "reason": "service outage"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "status": "AWAITING_APPROVAL",
+              "verb": "refund_invoice",
+              "pool": "money_out",
+              "action_uid": {
+                "$regex": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "budget_used_units": 7200,
+              "budget_used_count": 2
+            }
+          },
+          "capture": {
+            "r2_uid": "action_uid",
+            "r2_id": "action_id"
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.human_mode_always_gated",
+      "title": "approval mode=human is AWAITING_APPROVAL even for a small amount and shares the pool",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "issue_account_credit",
+            "cred_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${acct_a1}"
+                },
+                "args": {
+                  "amount_cents": 500,
+                  "reason_code": "goodwill"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "status": "AWAITING_APPROVAL",
+              "verb": "issue_account_credit",
+              "pool": "money_out",
+              "budget_used_units": 7700,
+              "budget_used_count": 3
+            }
+          },
+          "capture": {
+            "credit_uid": "action_uid"
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.cap_breach_p0402",
+      "title": "Pool cap breach fails closed BEFORE any row/guard evaluation and reserves nothing",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "capx_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a2}"
+                },
+                "args": {
+                  "amount_cents": 45000,
+                  "reason": "too much"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0402",
+              "message": "BUDGET_EXCEEDED:POOL"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${tok_agent_a}",
+            "capx_${run}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0404",
+              "message": "NOT_FOUND"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.unsafe_integer_2p53_22023",
+      "title": "2^53 is outside the IEEE-754 safe integer range",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "bad00_${run}",
+            "{\"subject\":{\"id\":\"${inv_a1}\"},\"args\":{\"amount_cents\":9007199254740992}}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:amount_cents"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.fraction_1_5_22023",
+      "title": "Fractional quantities are rejected, never rounded",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "bad01_${run}",
+            "{\"subject\":{\"id\":\"${inv_a1}\"},\"args\":{\"amount_cents\":1.5}}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:amount_cents"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.decimal_literal_100_0_22023",
+      "title": "100.0 has non-zero scale and is rejected (exact integers only)",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "bad02_${run}",
+            "{\"subject\":{\"id\":\"${inv_a1}\"},\"args\":{\"amount_cents\":100.0}}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:amount_cents"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.string_integer_22023",
+      "title": "A quantity sent as a JSON string is rejected",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "bad03_${run}",
+            "{\"subject\":{\"id\":\"${inv_a1}\"},\"args\":{\"amount_cents\":\"100\"}}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:amount_cents"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.below_min_22023",
+      "title": "Declared min bound is enforced",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "bad04_${run}",
+            "{\"subject\":{\"id\":\"${inv_a1}\"},\"args\":{\"amount_cents\":0}}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:amount_cents"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.above_max_22023",
+      "title": "Declared max bound is enforced",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "bad05_${run}",
+            "{\"subject\":{\"id\":\"${inv_a1}\"},\"args\":{\"amount_cents\":50001}}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:amount_cents"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.unknown_arg_key_22023",
+      "title": "Unknown args keys are rejected (closed object shape)",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "bad06_${run}",
+            "{\"subject\":{\"id\":\"${inv_a1}\"},\"args\":{\"amount_cents\":100,\"extra\":1}}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:unknown_key"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.unknown_request_key_22023",
+      "title": "Unknown top-level request keys are rejected",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "bad07_${run}",
+            "{\"subject\":{\"id\":\"${inv_a1}\"},\"args\":{\"amount_cents\":100},\"tenant_id\":\"${org_b}\"}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:unknown_key"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.tenant_column_in_subject_22023",
+      "title": "The tenant column is never accepted from the caller",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "bad08_${run}",
+            "{\"subject\":{\"id\":\"${inv_a1}\",\"org_id\":\"${org_a}\"},\"args\":{\"amount_cents\":100}}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:unknown_key"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.bad_operation_id_22023",
+      "title": "operation_id must match ^[A-Za-z0-9_-]{8,64}$",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "short",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 100
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:operation_id"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "has space ${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 100
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:operation_id"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.unknown_verb_22023",
+      "title": "Unknown verbs fail closed",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "delete_everything",
+            "unkv_${run}",
+            {
+              "json": {}
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "UNKNOWN_VERB"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.rejections_reserved_nothing",
+      "title": "None of the rejected submissions consumed budget or created an action",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${tok_agent_a}",
+            "bad00_${run}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0404",
+              "message": "NOT_FOUND"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${tok_agent_a}",
+            "gate_${run}"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "status": "AWAITING_APPROVAL",
+              "amount": 6000,
+              "action_uid": "${r2_uid}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "submit.approver_token_on_agent_lane_28000",
+      "title": "An approver-lane token is not a valid agent grant",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_approver}",
+            "refund_invoice",
+            "lane_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 100
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "28000",
+              "message": "GRANT_INVALID"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "principal.wrong_login_role_42501",
+      "title": "Entrypoints are bound to their login role (worker cannot submit, exec cannot claim)",
+      "steps": [
+        {
+          "role": "worker",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "wrng_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 100
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "42501",
+              "message": {
+                "$type": "string"
+              }
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.claim_v1($1::pg_catalog.text, $2::pg_catalog.int4)",
+          "params": [
+            "refund_invoice",
+            "30"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "42501",
+              "message": {
+                "$type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "status.own_action_by_operation_id_and_uid",
+      "title": "action_status_v1 / action_status_by_uid_v1 return the caller's own action",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${tok_agent_a}",
+            "auto_${run}"
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": true,
+                "action_id": "${r1_id}",
+                "action_uid": "${r1_uid}",
+                "operation_id": "auto_${run}",
+                "verb": "refund_invoice",
+                "pool": "money_out",
+                "status": "APPROVED",
+                "amount": 1200,
+                "created_at": {
+                  "$type": "string"
+                },
+                "expires_at": {
+                  "$type": "string"
+                },
+                "executed_at": null,
+                "external_ref": null,
+                "projection_confirmed": false
+              }
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_by_uid_v1($1::pg_catalog.text, $2::pg_catalog.uuid)",
+          "params": [
+            "${tok_agent_a}",
+            "${r1_uid}"
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": true,
+                "action_id": "${r1_id}",
+                "action_uid": "${r1_uid}",
+                "operation_id": "auto_${run}",
+                "verb": "refund_invoice",
+                "pool": "money_out",
+                "status": "APPROVED",
+                "amount": 1200,
+                "created_at": {
+                  "$type": "string"
+                },
+                "expires_at": {
+                  "$type": "string"
+                },
+                "executed_at": null,
+                "external_ref": null,
+                "projection_confirmed": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "status.cross_actor_and_cross_tenant_p0404",
+      "title": "Status polling is scoped to (tenant, actor, on_behalf_of)",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${tok_agent_a2}",
+            "auto_${run}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0404",
+              "message": "NOT_FOUND"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${tok_agent_b}",
+            "auto_${run}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0404",
+              "message": "NOT_FOUND"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_by_uid_v1($1::pg_catalog.text, $2::pg_catalog.uuid)",
+          "params": [
+            "${tok_agent_b}",
+            "${r1_uid}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0404",
+              "message": "NOT_FOUND"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "decide.list_pending_display_digest",
+      "title": "list_pending_v1 exposes canonical args and a 64-hex display_digest per item",
+      "steps": [
+        {
+          "role": "approver",
+          "call": "pgcage_api.list_pending_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.int4)",
+          "params": [
+            "${tok_approver}",
+            "refund_invoice",
+            "50"
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": true,
+                "count": 1,
+                "items": [
+                  {
+                    "action_uid": "${r2_uid}",
+                    "action_id": "${r2_id}",
+                    "verb": "refund_invoice",
+                    "pool": "money_out",
+                    "amount": 6000,
+                    "tenant_id": "${org_a}",
+                    "subject_key": "1|u:36:${org_a}|u:36:${inv_a1}",
+                    "requested_by": "agent_alpha",
+                    "on_behalf_of": "user_alice",
+                    "args": {
+                      "$exact": {
+                        "amount_cents": 6000,
+                        "reason": "service outage"
+                      }
+                    },
+                    "display_digest": {
+                      "$regex": "^[0-9a-f]{64}$"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "capture": {
+            "r2_digest": "items.0.display_digest"
+          }
+        }
+      ]
+    },
+    {
+      "id": "decide.self_approve_rejected_p0403",
+      "title": "Four-eyes: the requesting actor can never approve its own action",
+      "steps": [
+        {
+          "role": "approver",
+          "call": "pgcage_api.decide_v1($1::pg_catalog.text, $2::pg_catalog.uuid, $3::pg_catalog.text, $4::pg_catalog.text, $5::pg_catalog.text)",
+          "params": [
+            "${tok_approver_self}",
+            "${r2_uid}",
+            "APPROVED",
+            "approving my own refund",
+            "${r2_digest}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0403",
+              "message": "FOUR_EYES"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "decide.on_behalf_of_principal_rejected_p0403",
+      "title": "Four-eyes also covers the on_behalf_of principal of the request",
+      "steps": [
+        {
+          "role": "approver",
+          "call": "pgcage_api.decide_v1($1::pg_catalog.text, $2::pg_catalog.uuid, $3::pg_catalog.text, $4::pg_catalog.text, $5::pg_catalog.text)",
+          "params": [
+            "${tok_approver_obo}",
+            "${r2_uid}",
+            "APPROVED",
+            "approving for myself",
+            "${r2_digest}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0403",
+              "message": "FOUR_EYES"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "decide.display_digest_mismatch_p0409",
+      "title": "A stale or wrong display_digest refuses the decision",
+      "steps": [
+        {
+          "role": "approver",
+          "call": "pgcage_api.decide_v1($1::pg_catalog.text, $2::pg_catalog.uuid, $3::pg_catalog.text, $4::pg_catalog.text, $5::pg_catalog.text)",
+          "params": [
+            "${tok_approver}",
+            "${r2_uid}",
+            "APPROVED",
+            "looks fine",
+            "0000000000000000000000000000000000000000000000000000000000000000"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0409",
+              "message": "DISPLAY_DIGEST_MISMATCH"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "decide.bad_decision_22023",
+      "title": "Only APPROVED / DENIED are legal decisions",
+      "steps": [
+        {
+          "role": "approver",
+          "call": "pgcage_api.decide_v1($1::pg_catalog.text, $2::pg_catalog.uuid, $3::pg_catalog.text, $4::pg_catalog.text, $5::pg_catalog.text)",
+          "params": [
+            "${tok_approver}",
+            "${r2_uid}",
+            "MAYBE",
+            "hmm",
+            "${r2_digest}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_DECISION"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "decide.agent_token_on_approver_lane_28000",
+      "title": "An agent-lane token is not a valid approver grant",
+      "steps": [
+        {
+          "role": "approver",
+          "call": "pgcage_api.decide_v1($1::pg_catalog.text, $2::pg_catalog.uuid, $3::pg_catalog.text, $4::pg_catalog.text, $5::pg_catalog.text)",
+          "params": [
+            "${tok_agent_a2}",
+            "${r2_uid}",
+            "APPROVED",
+            "sneaky",
+            "${r2_digest}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "28000",
+              "message": "GRANT_INVALID"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "decide.rejections_left_action_pending",
+      "title": "Every refused decision left the action AWAITING_APPROVAL",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${tok_agent_a}",
+            "gate_${run}"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "status": "AWAITING_APPROVAL"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "decide.distinct_approver_exact_digest",
+      "title": "A distinct approver with the exact display_digest approves the action",
+      "steps": [
+        {
+          "role": "approver",
+          "call": "pgcage_api.decide_v1($1::pg_catalog.text, $2::pg_catalog.uuid, $3::pg_catalog.text, $4::pg_catalog.text, $5::pg_catalog.text)",
+          "params": [
+            "${tok_approver}",
+            "${r2_uid}",
+            "APPROVED",
+            "verified with customer",
+            "${r2_digest}"
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": true,
+                "decision": "APPROVED",
+                "action_uid": "${r2_uid}",
+                "action_id": "${r2_id}",
+                "tenant_id": "${org_a}",
+                "approved_by": "mgr_carol"
+              }
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${tok_agent_a}",
+            "gate_${run}"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "status": "APPROVED",
+              "amount": 6000
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "decide.double_decision_p0409",
+      "title": "A decided action cannot be decided again",
+      "steps": [
+        {
+          "role": "approver",
+          "call": "pgcage_api.decide_v1($1::pg_catalog.text, $2::pg_catalog.uuid, $3::pg_catalog.text, $4::pg_catalog.text, $5::pg_catalog.text)",
+          "params": [
+            "${tok_approver}",
+            "${r2_uid}",
+            "DENIED",
+            "changed my mind",
+            "${r2_digest}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0409",
+              "message": "ILLEGAL_TRANSITION"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "decide.deny_releases_reservation",
+      "title": "DENIED releases the pool reservation of a pending action",
+      "steps": [
+        {
+          "role": "approver",
+          "call": "pgcage_api.list_pending_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.int4)",
+          "params": [
+            "${tok_approver}",
+            "issue_account_credit",
+            "50"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "count": 1,
+              "items": [
+                {
+                  "action_uid": "${credit_uid}",
+                  "amount": 500,
+                  "display_digest": {
+                    "$regex": "^[0-9a-f]{64}$"
+                  }
+                }
+              ]
+            }
+          },
+          "capture": {
+            "credit_digest": "items.0.display_digest"
+          }
+        },
+        {
+          "role": "approver",
+          "call": "pgcage_api.decide_v1($1::pg_catalog.text, $2::pg_catalog.uuid, $3::pg_catalog.text, $4::pg_catalog.text, $5::pg_catalog.text)",
+          "params": [
+            "${tok_approver}",
+            "${credit_uid}",
+            "DENIED",
+            "not eligible",
+            "${credit_digest}"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "decision": "DENIED",
+              "action_uid": "${credit_uid}",
+              "approved_by": "mgr_carol"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${tok_agent_a}",
+            "cred_${run}"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "status": "DENIED",
+              "amount": 500
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "worker.claim_deterministic_provider_idem_key",
+      "title": "claim_v1 leases the oldest APPROVED action and returns the business-bound pgcage_v1_<sha256> provider_idem_key",
+      "steps": [
+        {
+          "role": "worker",
+          "call": "pgcage_api.claim_v1($1::pg_catalog.text, $2::pg_catalog.int4)",
+          "params": [
+            "refund_invoice",
+            "30"
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "action_uid": "${r1_uid}",
+                "action_id": "${r1_id}",
+                "verb": "refund_invoice",
+                "pool": "money_out",
+                "binding": "invoices",
+                "tenant_id": "${org_a}",
+                "subject_key": "1|u:36:${org_a}|u:36:${inv_a1}",
+                "amount": 1200,
+                "args": {
+                  "$exact": {
+                    "amount_cents": 1200,
+                    "reason": "duplicate charge"
+                  }
+                },
+                "claim_generation": 1,
+                "provider_idem_key": {
+                  "$regex": "^pgcage_v1_[0-9a-f]{64}$"
+                },
+                "recovery_only": false,
+                "has_projection_receipt": false,
+                "projection_provider_ref": null
+              }
+            }
+          },
+          "capture": {
+            "r1_gen": "claim_generation",
+            "r1_idem": "provider_idem_key"
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.claim_v1($1::pg_catalog.text, $2::pg_catalog.int4)",
+          "params": [
+            "no_such_verb",
+            "30"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "UNKNOWN_VERB"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "worker.recheck_fenced_on_generation",
+      "title": "recheck_v1 re-validates a live claim and is fenced on claim_generation",
+      "steps": [
+        {
+          "role": "worker",
+          "call": "pgcage_api.recheck_v1($1::pg_catalog.uuid, $2::pg_catalog.int4)",
+          "params": [
+            "${r1_uid}",
+            "${r1_gen}"
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": true,
+                "paused": false,
+                "held": false,
+                "row_ok": true,
+                "row_reason": null,
+                "has_projection_receipt": false,
+                "dispatch_uncertain": false
+              }
+            }
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.recheck_v1($1::pg_catalog.uuid, $2::pg_catalog.int4)",
+          "params": [
+            "${r1_uid}",
+            "99"
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": false,
+                "reason": "STALE_OR_MISSING"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "projection.receipt_first_recorded",
+      "title": "record_projection_v1 FIRST (status RECORDED), then app DML, in ONE projector transaction",
+      "steps": [
+        {
+          "role": "projector",
+          "exec": "BEGIN",
+          "params": []
+        },
+        {
+          "role": "projector",
+          "call": "pgcage_api.projection_tuple_v1($1::pg_catalog.uuid)",
+          "params": [
+            "${r1_uid}"
+          ],
+          "expect": {
+            "result": {
+              "action_uid": "${r1_uid}",
+              "tenant_id": "${org_a}",
+              "binding": "invoices",
+              "verb": "refund_invoice",
+              "subject_key": "1|u:36:${org_a}|u:36:${inv_a1}",
+              "amount": 1200,
+              "status": "CLAIMED",
+              "claim_generation": 1,
+              "provider_idem_key": "${r1_idem}"
+            }
+          }
+        },
+        {
+          "role": "projector",
+          "call": "pgcage_api.record_projection_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text)",
+          "params": [
+            "${r1_uid}",
+            "${r1_gen}",
+            "re_conf_${run}"
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": true,
+                "status": "RECORDED",
+                "action_uid": "${r1_uid}",
+                "projection_confirmed": true
+              }
+            }
+          }
+        },
+        {
+          "role": "projector",
+          "exec": "UPDATE billing.invoices SET refunded_cents = refunded_cents + $1::pg_catalog.int8 WHERE org_id = $2::pg_catalog.uuid AND id = $3::pg_catalog.uuid",
+          "params": [
+            "1200",
+            "${org_a}",
+            "${inv_a1}"
+          ],
+          "expect": {
+            "rowcount": 1
+          }
+        },
+        {
+          "role": "projector",
+          "exec": "INSERT INTO billing.invoice_refunds (action_uid, org_id, invoice_id, amount_cents, provider_ref, tenant_id, subject_key, claim_generation) VALUES ($1::pg_catalog.uuid, $2::pg_catalog.uuid, $3::pg_catalog.uuid, $4::pg_catalog.int8, $5::pg_catalog.text, $6::pg_catalog.text, $7::pg_catalog.text, $8::pg_catalog.int4)",
+          "params": [
+            "${r1_uid}",
+            "${org_a}",
+            "${inv_a1}",
+            "1200",
+            "re_conf_${run}",
+            "${org_a}",
+            "1|u:36:${org_a}|u:36:${inv_a1}",
+            "${r1_gen}"
+          ],
+          "expect": {
+            "rowcount": 1
+          }
+        },
+        {
+          "role": "projector",
+          "exec": "COMMIT",
+          "params": []
+        }
+      ]
+    },
+    {
+      "id": "projection.replay_is_idempotent",
+      "title": "A retried projector transaction sees REPLAY and skips app DML: exactly one refund row, one increment",
+      "steps": [
+        {
+          "role": "projector",
+          "exec": "BEGIN",
+          "params": []
+        },
+        {
+          "role": "projector",
+          "call": "pgcage_api.record_projection_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text)",
+          "params": [
+            "${r1_uid}",
+            "${r1_gen}",
+            "re_conf_${run}"
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": true,
+                "status": "REPLAY",
+                "action_uid": "${r1_uid}",
+                "projection_confirmed": true
+              }
+            }
+          }
+        },
+        {
+          "role": "projector",
+          "exec": "COMMIT",
+          "params": []
+        },
+        {
+          "role": "projector",
+          "call": "(SELECT pg_catalog.jsonb_build_object('refunded_cents', i.refunded_cents, 'refund_rows', (SELECT pg_catalog.count(*) FROM billing.invoice_refunds r WHERE r.org_id = i.org_id AND r.invoice_id = i.id)) FROM billing.invoices i WHERE i.org_id = $1::pg_catalog.uuid AND i.id = $2::pg_catalog.uuid)",
+          "params": [
+            "${org_a}",
+            "${inv_a1}"
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "refunded_cents": 1200,
+                "refund_rows": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "projection.conflicting_provider_ref_p0409",
+      "title": "A second receipt with a different provider_ref is a PROJECTION_CONFLICT",
+      "steps": [
+        {
+          "role": "projector",
+          "call": "pgcage_api.record_projection_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text)",
+          "params": [
+            "${r1_uid}",
+            "${r1_gen}",
+            "re_other_${run}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0409",
+              "message": "PROJECTION_CONFLICT"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "projection.non_projector_role_42501",
+      "title": "Only enrolled [projectors.<role>] app roles may record receipts",
+      "steps": [
+        {
+          "role": "worker",
+          "call": "pgcage_api.record_projection_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text)",
+          "params": [
+            "${r1_uid}",
+            "${r1_gen}",
+            "re_conf_${run}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "42501",
+              "message": {
+                "$type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "worker.finish_ref_must_match_receipt_p0409",
+      "title": "finish_v1 must carry the provider_ref recorded in the receipt",
+      "steps": [
+        {
+          "role": "worker",
+          "call": "pgcage_api.finish_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text)",
+          "params": [
+            "${r1_uid}",
+            "${r1_gen}",
+            "re_other_${run}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0409",
+              "message": "PROJECTION_CONFLICT"
+            }
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.finish_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text)",
+          "params": [
+            "${r1_uid}",
+            "${r1_gen}",
+            "   "
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": {
+                "$type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "worker.finish_executes_action",
+      "title": "finish_v1 settles the action EXECUTED with external_ref and confirmed projection",
+      "steps": [
+        {
+          "role": "worker",
+          "call": "pgcage_api.finish_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text)",
+          "params": [
+            "${r1_uid}",
+            "${r1_gen}",
+            "re_conf_${run}"
+          ],
+          "expect": {
+            "result": true
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${tok_agent_a}",
+            "auto_${run}"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "status": "EXECUTED",
+              "amount": 1200,
+              "action_uid": "${r1_uid}",
+              "external_ref": "re_conf_${run}",
+              "executed_at": {
+                "$type": "string"
+              },
+              "projection_confirmed": true
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.get_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "get_invoice",
+            {
+              "json": {
+                "id": "${inv_a1}"
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "row": {
+                "id": "${inv_a1}",
+                "refunded_cents": 1200,
+                "total_cents": 40000
+              }
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "auto_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1200,
+                  "reason": "duplicate charge"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "status": "REPLAY",
+              "action_status": "EXECUTED",
+              "action_uid": "${r1_uid}",
+              "external_ref": "re_conf_${run}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "worker.fail_transient_requeues_with_stable_idem_key",
+      "title": "fail_v1(permanent=false, uncertain=false) returns the action to APPROVED; re-claim bumps the generation and keeps the SAME provider_idem_key",
+      "steps": [
+        {
+          "role": "worker",
+          "call": "pgcage_api.claim_v1($1::pg_catalog.text, $2::pg_catalog.int4)",
+          "params": [
+            "refund_invoice",
+            "30"
+          ],
+          "expect": {
+            "result": {
+              "action_uid": "${r2_uid}",
+              "amount": 6000,
+              "claim_generation": 1,
+              "provider_idem_key": {
+                "$regex": "^pgcage_v1_[0-9a-f]{64}$"
+              },
+              "recovery_only": false,
+              "subject_key": "1|u:36:${org_a}|u:36:${inv_a1}"
+            }
+          },
+          "capture": {
+            "r2_idem": "provider_idem_key"
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.fail_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text, $4::pg_catalog.bool, $5::pg_catalog.bool)",
+          "params": [
+            "${r2_uid}",
+            "1",
+            "provider 503, definitely not charged",
+            "false",
+            "false"
+          ],
+          "expect": {
+            "result": "APPROVED"
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.finish_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text)",
+          "params": [
+            "${r2_uid}",
+            "1",
+            "re_stale_${run}"
+          ],
+          "expect": {
+            "result": false
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.claim_v1($1::pg_catalog.text, $2::pg_catalog.int4)",
+          "params": [
+            "refund_invoice",
+            "30"
+          ],
+          "expect": {
+            "result": {
+              "action_uid": "${r2_uid}",
+              "amount": 6000,
+              "claim_generation": 2,
+              "provider_idem_key": "${r2_idem}",
+              "recovery_only": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "worker.fail_permanent_releases_budget",
+      "title": "fail_v1(permanent=true, uncertain=false) settles FAILED and releases the reservation",
+      "steps": [
+        {
+          "role": "worker",
+          "call": "pgcage_api.recheck_v1($1::pg_catalog.uuid, $2::pg_catalog.int4)",
+          "params": [
+            "${r2_uid}",
+            "2"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "row_ok": true
+            }
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.fail_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text, $4::pg_catalog.bool, $5::pg_catalog.bool)",
+          "params": [
+            "${r2_uid}",
+            "2",
+            "card permanently declined",
+            "true",
+            "false"
+          ],
+          "expect": {
+            "result": "FAILED"
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${tok_agent_a}",
+            "gate_${run}"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "status": "FAILED",
+              "amount": 6000,
+              "external_ref": null,
+              "executed_at": null
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "capy_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a2}"
+                },
+                "args": {
+                  "amount_cents": 45000,
+                  "reason": "now fits"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "status": "AWAITING_APPROVAL",
+              "budget_used_units": 46200,
+              "budget_used_count": 2
+            }
+          },
+          "capture": {
+            "r3_uid": "action_uid"
+          }
+        },
+        {
+          "role": "approver",
+          "call": "pgcage_api.list_pending_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.int4)",
+          "params": [
+            "${tok_approver}",
+            "refund_invoice",
+            "50"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "count": 1,
+              "items": [
+                {
+                  "action_uid": "${r3_uid}",
+                  "amount": 45000
+                }
+              ]
+            }
+          },
+          "capture": {
+            "r3_digest": "items.0.display_digest"
+          }
+        },
+        {
+          "role": "approver",
+          "call": "pgcage_api.decide_v1($1::pg_catalog.text, $2::pg_catalog.uuid, $3::pg_catalog.text, $4::pg_catalog.text, $5::pg_catalog.text)",
+          "params": [
+            "${tok_approver}",
+            "${r3_uid}",
+            "DENIED",
+            "over policy",
+            "${r3_digest}"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "decision": "DENIED"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "worker.fail_uncertain_requires_reconcile",
+      "title": "Tableless verb: an uncertain provider outcome quarantines the action in RECONCILE_REQUIRED (budget stays reserved)",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "notify_partner",
+            "ntfy_${run}",
+            {
+              "json": {
+                "args": {
+                  "endpoint": "crm_sync",
+                  "event": "refund_requested"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "status": "APPROVED",
+              "verb": "notify_partner",
+              "pool": "webhooks",
+              "budget_used_count": 1
+            }
+          },
+          "capture": {
+            "n1_uid": "action_uid"
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.claim_v1($1::pg_catalog.text, $2::pg_catalog.int4)",
+          "params": [
+            "notify_partner",
+            "30"
+          ],
+          "expect": {
+            "result": {
+              "action_uid": "${n1_uid}",
+              "verb": "notify_partner",
+              "subject_key": "crm_sync",
+              "claim_generation": 1,
+              "provider_idem_key": {
+                "$regex": "^pgcage_v1_[0-9a-f]{64}$"
+              },
+              "recovery_only": false,
+              "args": {
+                "$exact": {
+                  "endpoint": "crm_sync",
+                  "event": "refund_requested"
+                }
+              }
+            }
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.fail_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text, $4::pg_catalog.bool, $5::pg_catalog.bool)",
+          "params": [
+            "${n1_uid}",
+            "1",
+            "socket reset after request was sent",
+            "true",
+            "true"
+          ],
+          "expect": {
+            "result": "RECONCILE_REQUIRED"
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${tok_agent_a}",
+            "ntfy_${run}"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "status": "RECONCILE_REQUIRED"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hold.blocks_refund_until_released",
+      "title": "A dispute_hold is ACTIVE immediately, blocks refund admission (SUBJECT_ON_HOLD) and is released by an approver",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "dispute_hold",
+            "hold_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a2}"
+                },
+                "args": {
+                  "reason": "chargeback opened"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "status": "ACTIVE",
+              "verb": "dispute_hold",
+              "pool": "holds",
+              "budget_used_count": 1
+            }
+          },
+          "capture": {
+            "h1_uid": "action_uid"
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${tok_agent_a}",
+            "refund_invoice",
+            "held_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a2}"
+                },
+                "args": {
+                  "amount_cents": 100
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0423",
+              "message": "SUBJECT_ON_HOLD"
+            }
+          }
+        },
+        {
+          "role": "approver",
+          "call": "pgcage_api.list_holds_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.int4)",
+          "params": [
+            "${tok_approver}",
+            "dispute_hold",
+            "50"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "count": 1,
+              "items": [
+                {
+                  "action_uid": "${h1_uid}",
+                  "verb": "dispute_hold",
+                  "subject_key": "1|u:36:${org_a}|u:36:${inv_a2}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "role": "approver",
+          "call": "pgcage_api.release_hold_v1($1::pg_catalog.text, $2::pg_catalog.uuid, $3::pg_catalog.text)",
+          "params": [
+            "${tok_approver_self}",
+            "${h1_uid}",
+            "self release"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0403",
+              "message": "FOUR_EYES"
+            }
+          }
+        },
+        {
+          "role": "approver",
+          "call": "pgcage_api.release_hold_v1($1::pg_catalog.text, $2::pg_catalog.uuid, $3::pg_catalog.text)",
+          "params": [
+            "${tok_approver}",
+            "${h1_uid}",
+            "dispute resolved"
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": true,
+                "status": "RELEASED",
+                "action_uid": "${h1_uid}",
+                "action_id": {
+                  "$type": "number"
+                },
+                "released_by": "mgr_carol"
+              }
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${tok_agent_a}",
+            "hold_${run}"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "status": "RELEASED"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "worker.queue_drained",
+      "title": "Nothing claimable is left behind: claim_v1 returns SQL NULL on an empty queue",
+      "steps": [
+        {
+          "role": "worker",
+          "call": "pgcage_api.claim_v1($1::pg_catalog.text, $2::pg_catalog.int4)",
+          "params": [
+            "refund_invoice",
+            "30"
+          ],
+          "expect": {
+            "result": null
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.claim_v1($1::pg_catalog.text, $2::pg_catalog.int4)",
+          "params": [
+            "notify_partner",
+            "30"
+          ],
+          "expect": {
+            "result": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "codec.args.unicode_refund",
+      "title": "Preserve Unicode scalars and escape only JSON control characters",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": 1200,
+        "reason": "café 😀 / <>&\t\n\r\"\\  "
+      },
+      "expect": {
+        "canonical": "{\"reason\": \"café 😀 / <>&\\t\\n\\r\\\"\\\\  \", \"amount_cents\": 1200}",
+        "sha256": "784b8597349c0c8f8ac5f8cabb405b6e061cbc285910c21ae0fb5d7d2ed8e908"
+      },
+      "capture_sha256": "unicode_args_pin"
+    },
+    {
+      "id": "codec.args.default_on_omission",
+      "title": "An omitted optional field uses the compiled default",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": 1200
+      },
+      "expect": {
+        "canonical": "{\"reason\": \"\", \"amount_cents\": 1200}",
+        "sha256": "b27545e5de812b715b9f042847ffb544e09d510b7077749a45eaf7567ad999db"
+      },
+      "capture_sha256": "default_args_pin"
+    },
+    {
+      "id": "codec.args.explicit_default",
+      "title": "An explicitly supplied default yields the same canonical bytes",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": 1200,
+        "reason": ""
+      },
+      "expect": {
+        "canonical": "{\"reason\": \"\", \"amount_cents\": 1200}",
+        "sha256": "b27545e5de812b715b9f042847ffb544e09d510b7077749a45eaf7567ad999db"
+      }
+    },
+    {
+      "id": "codec.args.optional_null",
+      "title": "Reject optional null",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": 1200,
+        "reason": null
+      },
+      "expect": {
+        "error": "BAD_ARGS:reason"
+      }
+    },
+    {
+      "id": "codec.args.required_null",
+      "title": "Reject required null",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": null
+      },
+      "expect": {
+        "error": "BAD_ARGS:missing_required"
+      }
+    },
+    {
+      "id": "codec.args.required_missing",
+      "title": "Reject required missing",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {},
+      "expect": {
+        "error": "BAD_ARGS:missing_required"
+      }
+    },
+    {
+      "id": "codec.args.args_null",
+      "title": "Reject args null",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": null,
+      "expect": {
+        "error": "BAD_ARGS:shape"
+      }
+    },
+    {
+      "id": "codec.args.args_array",
+      "title": "Reject args array",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": [],
+      "expect": {
+        "error": "BAD_ARGS:shape"
+      }
+    },
+    {
+      "id": "codec.args.unknown_precedes_required",
+      "title": "Reject unknown precedes required",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "mystery": 0
+      },
+      "expect": {
+        "error": "BAD_ARGS:unknown_key"
+      }
+    },
+    {
+      "id": "codec.args.integer_string",
+      "title": "Reject integer string",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": "1200"
+      },
+      "expect": {
+        "error": "BAD_ARGS:amount_cents"
+      }
+    },
+    {
+      "id": "codec.args.integer_fraction",
+      "title": "Reject integer fraction",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": 1.5
+      },
+      "expect": {
+        "error": "BAD_ARGS:amount_cents"
+      }
+    },
+    {
+      "id": "codec.args.integer_unsafe",
+      "title": "Reject integer unsafe",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": 9007199254740992
+      },
+      "expect": {
+        "error": "BAD_ARGS:amount_cents"
+      }
+    },
+    {
+      "id": "codec.args.integer_bound",
+      "title": "Reject integer bound",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": 50001
+      },
+      "expect": {
+        "error": "BAD_ARGS:amount_cents"
+      }
+    },
+    {
+      "id": "codec.args.bidi",
+      "title": "Reject bidi",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": 1200,
+        "reason": "test‮"
+      },
+      "expect": {
+        "error": "BAD_ARGS:reason"
+      }
+    },
+    {
+      "id": "codec.args.control",
+      "title": "Reject control",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": 1200,
+        "reason": "\f"
+      },
+      "expect": {
+        "error": "BAD_ARGS:reason"
+      }
+    },
+    {
+      "id": "codec.args.c1_control",
+      "title": "Reject a C1 control (U+0085)",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": 1200,
+        "reason": "test\u0085"
+      },
+      "expect": {
+        "error": "BAD_ARGS:reason"
+      }
+    },
+    {
+      "id": "codec.args.arabic_letter_mark",
+      "title": "Reject the Arabic letter mark (U+061C)",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": 1200,
+        "reason": "test\u061c"
+      },
+      "expect": {
+        "error": "BAD_ARGS:reason"
+      }
+    },
+    {
+      "id": "codec.args.word_joiner",
+      "title": "Reject the word joiner (U+2060)",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": 1200,
+        "reason": "test\u2060"
+      },
+      "expect": {
+        "error": "BAD_ARGS:reason"
+      }
+    },
+    {
+      "id": "codec.args.tag_character",
+      "title": "Reject a Unicode tag character (U+E0001)",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": 1200,
+        "reason": "test\udb40\udc01"
+      },
+      "expect": {
+        "error": "BAD_ARGS:reason"
+      }
+    },
+    {
+      "id": "codec.args.nfc",
+      "title": "Preserve NFC form verbatim",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": 1,
+        "reason": "é"
+      },
+      "expect": {
+        "canonical": "{\"reason\": \"é\", \"amount_cents\": 1}",
+        "sha256": "fbb843cb603c416b6be23d4c683f4ef0b62a7e65d967dbe3183fed05d7e1a845"
+      }
+    },
+    {
+      "id": "codec.args.nfd",
+      "title": "Preserve NFD form verbatim",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "amount_cents": 1,
+        "reason": "é"
+      },
+      "expect": {
+        "canonical": "{\"reason\": \"é\", \"amount_cents\": 1}",
+        "sha256": "889ea915cf03cc2cc89cfc56b15415af622efb8e99ed05f7d99b26bf540b1f26"
+      }
+    },
+    {
+      "id": "codec.args.renderer_utf8_key_order",
+      "title": "JSONB orders keys by UTF-8 byte length, then bytes",
+      "kind": "canonical_args",
+      "verb": "refund_invoice",
+      "args": {
+        "z": 1,
+        "aa": 2,
+        "é": 3,
+        "é": 4,
+        "zzz": 5,
+        "😀": 6,
+        "s": "\b\f\u0001/"
+      },
+      "render_only": true,
+      "expect": {
+        "canonical": "{\"s\": \"\\b\\f\\u0001/\", \"z\": 1, \"aa\": 2, \"é\": 3, \"é\": 4, \"zzz\": 5, \"😀\": 6}",
+        "sha256": "154e9fc4c0bdccadcf92a2e99bfa1f09c18407ac6d6a96c3ec7fbfb0bac1b9ae"
+      }
+    },
+    {
+      "id": "codec.args.scalar_defaults",
+      "title": "Normalize PostgreSQL UUID spelling and use all scalar default types",
+      "kind": "canonical_args",
+      "verb": "scalars",
+      "args": {
+        "z": "{ABCDEF01-2345-6789-ABCD-EF01-2345-6789}"
+      },
+      "expect": {
+        "canonical": "{\"n\": -7, \"z\": \"abcdef01-2345-6789-abcd-ef0123456789\", \"aa\": false, \"txt\": \"\", \"mode\": \"low\", \"slug\": \"hello-world\", \"phone\": \"+15551234567\", \"token\": \"legacy:token\"}",
+        "sha256": "eeb6e6ba90ce266453f7f6416358c10c2781d5c136ae4301e70d0a7b1c8a5ecf"
+      }
+    },
+    {
+      "id": "codec.args.scalar_explicit",
+      "title": "Preserve a maximum safe integer and count astral text by code point",
+      "kind": "canonical_args",
+      "verb": "scalars",
+      "args": {
+        "z": "{ABCDEF01-2345-6789-ABCD-EF01-2345-6789}",
+        "aa": true,
+        "n": 9007199254740991,
+        "mode": "high",
+        "txt": "😀😀",
+        "token": "A._-0"
+      },
+      "expect": {
+        "canonical": "{\"n\": 9007199254740991, \"z\": \"abcdef01-2345-6789-abcd-ef0123456789\", \"aa\": true, \"txt\": \"😀😀\", \"mode\": \"high\", \"slug\": \"hello-world\", \"phone\": \"+15551234567\", \"token\": \"A._-0\"}",
+        "sha256": "331904e53bde1b8775a6d97ff383d50ba1bf2a5cf5d04c6759444bd9ce7dd8a8"
+      }
+    },
+    {
+      "id": "codec.args.negative_zero",
+      "title": "Render negative zero as canonical zero",
+      "kind": "canonical_args",
+      "verb": "scalars",
+      "args": {
+        "z": "{ABCDEF01-2345-6789-ABCD-EF01-2345-6789}",
+        "n": -0
+      },
+      "expect": {
+        "canonical": "{\"n\": 0, \"z\": \"abcdef01-2345-6789-abcd-ef0123456789\", \"aa\": false, \"txt\": \"\", \"mode\": \"low\", \"slug\": \"hello-world\", \"phone\": \"+15551234567\", \"token\": \"legacy:token\"}",
+        "sha256": "4edf6aadc2b8c5c7a6cfad888bc2b09a3296a6b1b42cdc3c225ef6a6058c5d42"
+      }
+    },
+    {
+      "id": "codec.args.boolean_string",
+      "title": "Reject boolean string",
+      "kind": "canonical_args",
+      "verb": "scalars",
+      "args": {
+        "z": "{ABCDEF01-2345-6789-ABCD-EF01-2345-6789}",
+        "aa": "false"
+      },
+      "expect": {
+        "error": "BAD_ARGS:aa"
+      }
+    },
+    {
+      "id": "codec.args.enum_case",
+      "title": "Reject enum case",
+      "kind": "canonical_args",
+      "verb": "scalars",
+      "args": {
+        "z": "{ABCDEF01-2345-6789-ABCD-EF01-2345-6789}",
+        "mode": "LOW"
+      },
+      "expect": {
+        "error": "BAD_ARGS:mode"
+      }
+    },
+    {
+      "id": "codec.args.invalid_e164",
+      "title": "Reject invalid e164",
+      "kind": "canonical_args",
+      "verb": "scalars",
+      "args": {
+        "z": "{ABCDEF01-2345-6789-ABCD-EF01-2345-6789}",
+        "phone": "+05551234567"
+      },
+      "expect": {
+        "error": "BAD_ARGS:phone"
+      }
+    },
+    {
+      "id": "codec.args.invalid_slug",
+      "title": "Reject invalid slug",
+      "kind": "canonical_args",
+      "verb": "scalars",
+      "args": {
+        "z": "{ABCDEF01-2345-6789-ABCD-EF01-2345-6789}",
+        "slug": "-test"
+      },
+      "expect": {
+        "error": "BAD_ARGS:slug"
+      }
+    },
+    {
+      "id": "codec.args.ascii_token_colon",
+      "title": "Reject ascii token colon",
+      "kind": "canonical_args",
+      "verb": "scalars",
+      "args": {
+        "z": "{ABCDEF01-2345-6789-ABCD-EF01-2345-6789}",
+        "token": "legacy:token"
+      },
+      "expect": {
+        "error": "BAD_ARGS:token"
+      }
+    },
+    {
+      "id": "codec.args.ascii_token_width",
+      "title": "Reject ascii token width",
+      "kind": "canonical_args",
+      "verb": "scalars",
+      "args": {
+        "z": "{ABCDEF01-2345-6789-ABCD-EF01-2345-6789}",
+        "token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expect": {
+        "error": "BAD_ARGS:token"
+      }
+    },
+    {
+      "id": "codec.args.astral_limit",
+      "title": "Reject astral limit",
+      "kind": "canonical_args",
+      "verb": "scalars",
+      "args": {
+        "z": "{ABCDEF01-2345-6789-ABCD-EF01-2345-6789}",
+        "txt": "😀😀😀"
+      },
+      "expect": {
+        "error": "BAD_ARGS:txt"
+      }
+    },
+    {
+      "id": "codec.args.uuid_urn",
+      "title": "Reject uuid urn",
+      "kind": "canonical_args",
+      "verb": "scalars",
+      "args": {
+        "z": "urn:uuid:abcdef01-2345-6789-abcd-ef0123456789"
+      },
+      "expect": {
+        "error": "BAD_ARGS:z"
+      }
+    },
+    {
+      "id": "codec.args.empty_verb",
+      "title": "Render an empty argument definition as an empty object",
+      "kind": "canonical_args",
+      "verb": "empty",
+      "args": {},
+      "expect": {
+        "canonical": "{}",
+        "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    {
+      "id": "codec.args.jsonb_8192_bytes",
+      "title": "Check the JSONB-rendered byte boundary at 8192",
+      "kind": "canonical_args",
+      "verb": "bounded",
+      "args": {
+        "a": 2000,
+        "b": 2000,
+        "c": 2000,
+        "d": 2000,
+        "e": 147
+      },
+      "expect": {
+        "sha256": "b63fb8948cee2dc7a15c519a123b6baf3bc34f2982b496d99feb45028abd906e"
+      },
+      "repeat_x": true
+    },
+    {
+      "id": "codec.args.jsonb_8193_bytes",
+      "title": "Check the JSONB-rendered byte boundary at 8193",
+      "kind": "canonical_args",
+      "verb": "bounded",
+      "args": {
+        "a": 2000,
+        "b": 2000,
+        "c": 2000,
+        "d": 2000,
+        "e": 148
+      },
+      "expect": {
+        "error": "BAD_ARGS:shape"
+      },
+      "repeat_x": true
+    },
+    {
+      "id": "issuer.mint_eight_args",
+      "title": "Eight-argument mint remains callable with and without delegation enabled",
+      "steps": [
+        {
+          "role": "agent_issuer",
+          "call": "pgcage_api.mint_agent_grant_v1($1::pg_catalog.bytea, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.text[], $5::pg_catalog.int4, $6::pg_catalog.jsonb, $7::pg_catalog.text, $8::pg_catalog.text)",
+          "params": [
+            "\\x${legacy_root_sha}",
+            "${org_a}",
+            "orchestrator",
+            "{verb:refund_invoice,read:get_invoice}",
+            "600",
+            null,
+            "customer-request",
+            "v07"
+          ],
+          "expect": {
+            "result": {
+              "actor": "orchestrator",
+              "on_behalf_of": "customer-request"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.describe_v1($1::pg_catalog.text)",
+          "params": [
+            "${legacy_root}"
+          ],
+          "expect": {
+            "result": {
+              "wire_version": 1
+            }
+          }
+        }
+      ],
+      "generate_tokens": [
+        "legacy_root"
+      ]
+    },
+    {
+      "id": "v07.issuer_mint",
+      "title": "Issuer defaults and explicit delegable depth, with bad combinations and forbidden role",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.list_delegations_v1($1::pg_catalog.text)",
+          "params": [
+            "${legacy_root}"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "count": 1,
+              "items": {
+                "$len": 1,
+                "$contains": [
+                  {
+                    "grant_sha256": "${legacy_root_sha}",
+                    "relative_depth": 0,
+                    "delegable": false,
+                    "max_delegation_depth": 0
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "role": "agent_issuer",
+          "call": "pgcage_api.mint_agent_grant_v1($1::pg_catalog.bytea, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.text[], $5::pg_catalog.int4, $6::pg_catalog.jsonb, $7::pg_catalog.text, $8::pg_catalog.text, $9::pg_catalog.bool, $10::pg_catalog.int4)",
+          "params": [
+            "\\x${root_sha}",
+            "${org_a}",
+            "orchestrator",
+            "{verb:refund_invoice,read:get_invoice}",
+            "600",
+            {
+              "json": {
+                "money_out": 3500
+              }
+            },
+            "customer-request",
+            "v07",
+            "true",
+            "3"
+          ],
+          "expect": {
+            "result": {
+              "actor": "orchestrator",
+              "tenant_id": "${org_a}",
+              "delegable": true,
+              "max_delegation_depth": 3
+            }
+          }
+        },
+        {
+          "role": "agent_issuer",
+          "call": "pgcage_api.mint_agent_grant_v1($1::pg_catalog.bytea, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.text[], $5::pg_catalog.int4, $6::pg_catalog.jsonb, $7::pg_catalog.text, $8::pg_catalog.text, $9::pg_catalog.bool, $10::pg_catalog.int4)",
+          "params": [
+            "\\x${unused_sha}",
+            "${org_a}",
+            "orchestrator",
+            "{verb:refund_invoice,read:get_invoice}",
+            "600",
+            null,
+            "customer-request",
+            "v07",
+            "true",
+            "0"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_GRANT"
+            }
+          }
+        },
+        {
+          "role": "agent_issuer",
+          "call": "pgcage_api.mint_agent_grant_v1($1::pg_catalog.bytea, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.text[], $5::pg_catalog.int4, $6::pg_catalog.jsonb, $7::pg_catalog.text, $8::pg_catalog.text, $9::pg_catalog.bool, $10::pg_catalog.int4)",
+          "params": [
+            "\\x${unused_sha}",
+            "${org_a}",
+            "orchestrator",
+            "{verb:refund_invoice,read:get_invoice}",
+            "600",
+            null,
+            "customer-request",
+            "v07",
+            "false",
+            "1"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_GRANT"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.mint_agent_grant_v1($1::pg_catalog.bytea, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.text[], $5::pg_catalog.int4, $6::pg_catalog.jsonb, $7::pg_catalog.text, $8::pg_catalog.text, $9::pg_catalog.bool, $10::pg_catalog.int4)",
+          "params": [
+            "\\x${unused_sha}",
+            "${org_a}",
+            "orchestrator",
+            "{verb:refund_invoice,read:get_invoice}",
+            "600",
+            null,
+            "customer-request",
+            "v07",
+            "true",
+            "3"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "42501",
+              "message": {
+                "$type": "string"
+              }
+            }
+          }
+        },
+        {
+          "role": "agent_issuer",
+          "call": "pgcage_api.mint_agent_grant_v1($1::pg_catalog.bytea, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.text[], $5::pg_catalog.int4, $6::pg_catalog.jsonb, $7::pg_catalog.text, $8::pg_catalog.text, $9::pg_catalog.bool, $10::pg_catalog.int4)",
+          "params": [
+            "\\x${foreign_sha}",
+            "${org_a}",
+            "orchestrator",
+            "{verb:refund_invoice,read:get_invoice}",
+            "600",
+            null,
+            "customer-request",
+            "v07",
+            "true",
+            "3"
+          ],
+          "expect": {
+            "result": {
+              "delegable": true
+            }
+          }
+        }
+      ],
+      "profile": "v07",
+      "generate_tokens": [
+        "root",
+        "foreign",
+        "unused",
+        "pinned",
+        "sibling",
+        "grandchild",
+        "uses",
+        "uses_a",
+        "uses_b"
+      ]
+    },
+    {
+      "id": "v07.admin_override_max",
+      "title": "Accept unit and count bounds, reject one above each, then clear both caps",
+      "steps": [
+        {
+          "role": "admin",
+          "call": "pgcage_api.set_tenant_limits_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.int8, $4::pg_catalog.int4, $5::pg_catalog.bool, $6::pg_catalog.text, $7::pg_catalog.bool)",
+          "params": [
+            "${org_a}",
+            "money_out",
+            "70000",
+            "70000",
+            "false",
+            "at bound",
+            "false"
+          ],
+          "expect": {
+            "result": {
+              "tenant_id": "${org_a}",
+              "cap_units": 70000,
+              "cap_count": 70000
+            }
+          }
+        },
+        {
+          "role": "admin",
+          "call": "pgcage_api.set_tenant_limits_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.int8, $4::pg_catalog.int4, $5::pg_catalog.bool, $6::pg_catalog.text, $7::pg_catalog.bool)",
+          "params": [
+            "${org_a}",
+            "money_out",
+            "70001",
+            null,
+            null,
+            "over units",
+            "false"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:OVERRIDE_MAX"
+            }
+          }
+        },
+        {
+          "role": "admin",
+          "call": "pgcage_api.set_tenant_limits_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.int8, $4::pg_catalog.int4, $5::pg_catalog.bool, $6::pg_catalog.text, $7::pg_catalog.bool)",
+          "params": [
+            "${org_a}",
+            "money_out",
+            null,
+            "70001",
+            null,
+            "over count",
+            "false"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:OVERRIDE_MAX"
+            }
+          }
+        },
+        {
+          "role": "admin",
+          "call": "pgcage_api.set_tenant_limits_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.int8, $4::pg_catalog.int4, $5::pg_catalog.bool, $6::pg_catalog.text, $7::pg_catalog.bool)",
+          "params": [
+            "${org_a}",
+            "money_out",
+            null,
+            null,
+            null,
+            "verify prior",
+            "false"
+          ],
+          "expect": {
+            "result": {
+              "cap_units": 70000,
+              "cap_count": 70000
+            }
+          }
+        },
+        {
+          "role": "admin",
+          "call": "pgcage_api.set_tenant_limits_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.int8, $4::pg_catalog.int4, $5::pg_catalog.bool, $6::pg_catalog.text, $7::pg_catalog.bool)",
+          "params": [
+            "${org_a}",
+            "money_out",
+            null,
+            null,
+            null,
+            "clear",
+            "true"
+          ],
+          "expect": {
+            "result": {
+              "cap_units": null,
+              "cap_count": null
+            }
+          }
+        },
+        {
+          "role": "admin",
+          "call": "pgcage_api.set_tenant_limits_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.int8, $4::pg_catalog.int4, $5::pg_catalog.bool, $6::pg_catalog.text, $7::pg_catalog.bool)",
+          "params": [
+            "${org_a}",
+            "webhooks",
+            "9223372036854775807",
+            null,
+            null,
+            "exact int8",
+            "false"
+          ],
+          "expect": {
+            "result": {
+              "pool": "webhooks",
+              "cap_units": 9223372036854775807
+            }
+          }
+        },
+        {
+          "role": "admin",
+          "call": "pgcage_api.set_tenant_limits_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.int8, $4::pg_catalog.int4, $5::pg_catalog.bool, $6::pg_catalog.text, $7::pg_catalog.bool)",
+          "params": [
+            "${org_a}",
+            "webhooks",
+            null,
+            null,
+            null,
+            "clear",
+            "true"
+          ],
+          "expect": {
+            "result": {
+              "cap_units": null
+            }
+          }
+        }
+      ],
+      "profile": "v07"
+    },
+    {
+      "id": "v07.delegation_refusals",
+      "title": "Reject malformed digest/caveat and any widening or non-delegable parent",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.delegate_v1($1::pg_catalog.text, $2::pg_catalog.bytea, $3::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "\\x01",
+            {
+              "json": {}
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_DIGEST"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.delegate_v1($1::pg_catalog.text, $2::pg_catalog.bytea, $3::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "\\x${unused_sha}",
+            {
+              "json": {
+                "bogus": 1
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_CAVEAT:unknown_key"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.delegate_v1($1::pg_catalog.text, $2::pg_catalog.bytea, $3::pg_catalog.jsonb)",
+          "params": [
+            "${legacy_root}",
+            "\\x${unused_sha}",
+            {
+              "json": {}
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0403",
+              "message": "DELEGATION_NOT_PERMITTED"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.delegate_v1($1::pg_catalog.text, $2::pg_catalog.bytea, $3::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "\\x${unused_sha}",
+            {
+              "json": {
+                "scopes": [
+                  "read:get_account"
+                ]
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0403",
+              "message": "CAP_WIDEN:scopes"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.delegate_v1($1::pg_catalog.text, $2::pg_catalog.bytea, $3::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "\\x${unused_sha}",
+            {
+              "json": {
+                "ttl_seconds": 900
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0403",
+              "message": "CAP_WIDEN:ttl_seconds"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.delegate_v1($1::pg_catalog.text, $2::pg_catalog.bytea, $3::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "\\x${unused_sha}",
+            {
+              "json": {
+                "pool_caps": {
+                  "money_out": 3501
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0403",
+              "message": "CAP_WIDEN:pool_caps"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.delegate_v1($1::pg_catalog.text, $2::pg_catalog.bytea, $3::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "\\x${unused_sha}",
+            {
+              "json": {
+                "scopes": [
+                  "verb:refund_invoice"
+                ],
+                "args_sha256": "${unicode_args_pin}"
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_CAVEAT:args_pin_requires_subject"
+            }
+          }
+        }
+      ],
+      "profile": "v07"
+    },
+    {
+      "id": "v07.delegation_tree",
+      "title": "Generate hash-only descendants and list each caller's visible subtree",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.delegate_v1($1::pg_catalog.text, $2::pg_catalog.bytea, $3::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "\\x${pinned_sha}",
+            {
+              "json": {
+                "scopes": [
+                  "verb:refund_invoice"
+                ],
+                "ttl_seconds": 180,
+                "max_uses": 3,
+                "verb": "refund_invoice",
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args_sha256": "${unicode_args_pin}",
+                "pool_caps": {
+                  "money_out": 3000
+                },
+                "delegable": true,
+                "label": "pinned"
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "$exact": {
+                "ok": true,
+                "grant_sha256": "${pinned_sha}",
+                "parent_grant_sha256": "${root_sha}",
+                "root_grant_sha256": "${root_sha}",
+                "depth": 1,
+                "effective_bounds": {
+                  "tenant_id": "${org_a}",
+                  "actor": "orchestrator",
+                  "on_behalf_of": "customer-request",
+                  "scopes": [
+                    "verb:refund_invoice"
+                  ],
+                  "max_uses": 3,
+                  "pool_caps": {
+                    "money_out": 3000
+                  },
+                  "pinned_subject_key": "1|u:36:${org_a}|u:36:${inv_a1}",
+                  "pinned_args_sha256": "${unicode_args_pin}",
+                  "delegable": true,
+                  "max_depth": 3,
+                  "label": "pinned"
+                }
+              }
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.delegate_v1($1::pg_catalog.text, $2::pg_catalog.bytea, $3::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "\\x${sibling_sha}",
+            {
+              "json": {}
+            }
+          ],
+          "expect": {
+            "result": {
+              "grant_sha256": "${sibling_sha}",
+              "effective_bounds": {
+                "pool_caps": {
+                  "money_out": 3500
+                }
+              }
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.delegate_v1($1::pg_catalog.text, $2::pg_catalog.bytea, $3::pg_catalog.jsonb)",
+          "params": [
+            "${pinned}",
+            "\\x${grandchild_sha}",
+            {
+              "json": {}
+            }
+          ],
+          "expect": {
+            "result": {
+              "grant_sha256": "${grandchild_sha}",
+              "depth": 2,
+              "effective_bounds": {
+                "max_uses": 3
+              }
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.list_delegations_v1($1::pg_catalog.text)",
+          "params": [
+            "${root}"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "count": 4,
+              "items": {
+                "$len": 4,
+                "$contains": [
+                  {
+                    "grant_sha256": "${root_sha}",
+                    "active_children_count": 2,
+                    "relative_depth": 0
+                  },
+                  {
+                    "grant_sha256": "${sibling_sha}",
+                    "relative_depth": 1,
+                    "pool_caps": null
+                  },
+                  {
+                    "grant_sha256": "${grandchild_sha}",
+                    "relative_depth": 2
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.list_delegations_v1($1::pg_catalog.text)",
+          "params": [
+            "${pinned}"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "count": 2,
+              "items": {
+                "$len": 2,
+                "$contains": [
+                  {
+                    "grant_sha256": "${pinned_sha}",
+                    "relative_depth": 0
+                  },
+                  {
+                    "grant_sha256": "${grandchild_sha}",
+                    "relative_depth": 1
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.list_delegations_v1($1::pg_catalog.text)",
+          "params": [
+            "${foreign}"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "count": 1,
+              "items": {
+                "$len": 1,
+                "$contains": [
+                  {
+                    "grant_sha256": "${foreign_sha}",
+                    "relative_depth": 0
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.revoke_subtree_v1($1::pg_catalog.text, $2::pg_catalog.bytea)",
+          "params": [
+            "${pinned}",
+            "\\x${sibling_sha}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0404",
+              "message": "NOT_FOUND"
+            }
+          }
+        }
+      ],
+      "profile": "v07"
+    },
+    {
+      "id": "v07.exact_intent_and_subtree_budget",
+      "title": "Subject and args mismatches fail independently; siblings share an ancestor budget",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${pinned}",
+            "refund_invoice",
+            "w2_wrong_subject_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a2}"
+                },
+                "args": {
+                  "amount_cents": 1200,
+                  "reason": "café 😀 / <>&\t\n\r\"\\  "
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0403",
+              "message": "CAP_SUBJECT_PINNED"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${pinned}",
+            "refund_invoice",
+            "w2_wrong_args_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1200,
+                  "reason": "changed"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0403",
+              "message": "CAP_ARGS_PINNED"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${grandchild}",
+            "refund_invoice",
+            "w2_journal_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1200,
+                  "reason": "café 😀 / <>&\t\n\r\"\\  "
+                }
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "status": "APPROVED"
+            }
+          },
+          "capture": {
+            "journal_uid": "action_uid"
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${grandchild}",
+            "refund_invoice",
+            "w2_journal_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1200,
+                  "reason": "café 😀 / <>&\t\n\r\"\\  "
+                }
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "status": "REPLAY"
+            }
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.claim_v1('refund_invoice'::pg_catalog.text, 60::pg_catalog.int4)",
+          "params": [],
+          "expect": {
+            "result": {
+              "action_uid": "${journal_uid}"
+            }
+          },
+          "capture": {
+            "journal_gen": "claim_generation"
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${pinned}",
+            "refund_invoice",
+            "w2_to_cancel_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1200,
+                  "reason": "café 😀 / <>&\t\n\r\"\\  "
+                }
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "status": "APPROVED"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${sibling}",
+            "refund_invoice",
+            "w2_out_of_budget_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1101,
+                  "reason": ""
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0402",
+              "message": "BUDGET_EXCEEDED:SUBTREE_CAP"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${sibling}",
+            "w2_out_of_budget_${run}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0404",
+              "message": "NOT_FOUND"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${sibling}",
+            "refund_invoice",
+            "w2_sibling_pending_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1100,
+                  "reason": ""
+                }
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "status": "APPROVED"
+            }
+          },
+          "capture": {
+            "sibling_uid": "action_uid"
+          }
+        }
+      ],
+      "profile": "v07"
+    },
+    {
+      "id": "v07.subtree_revoke",
+      "title": "Cancel only clean pending descendants, preserve a claim and a sibling, and retain revoked history",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.revoke_subtree_v1($1::pg_catalog.text, $2::pg_catalog.bytea)",
+          "params": [
+            "${root}",
+            "\\x${pinned_sha}"
+          ],
+          "expect": {
+            "result": {
+              "revoked_grants": 2,
+              "canceled_actions": 1,
+              "subtree_size": 2,
+              "target_revoked": true
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.list_delegations_v1($1::pg_catalog.text)",
+          "params": [
+            "${root}"
+          ],
+          "expect": {
+            "result": {
+              "ok": true,
+              "count": 4,
+              "items": {
+                "$len": 4,
+                "$contains": [
+                  {
+                    "grant_sha256": "${root_sha}",
+                    "active_children_count": 1
+                  },
+                  {
+                    "grant_sha256": "${pinned_sha}",
+                    "revoked_at": {
+                      "$type": "string"
+                    }
+                  },
+                  {
+                    "grant_sha256": "${grandchild_sha}",
+                    "revoked_at": {
+                      "$type": "string"
+                    }
+                  },
+                  {
+                    "grant_sha256": "${sibling_sha}",
+                    "revoked_at": null
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.list_delegations_v1($1::pg_catalog.text)",
+          "params": [
+            "${grandchild}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "28000",
+              "message": "GRANT_INVALID"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${grandchild}",
+            "refund_invoice",
+            "w2_revoked_submit_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1200,
+                  "reason": "café 😀 / <>&\t\n\r\"\\  "
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "28000",
+              "message": "GRANT_INVALID"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${root}",
+            "w2_to_cancel_${run}"
+          ],
+          "expect": {
+            "result": {
+              "status": "FAILED"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${root}",
+            "w2_journal_${run}"
+          ],
+          "expect": {
+            "result": {
+              "status": "CLAIMED"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${sibling}",
+            "w2_sibling_pending_${run}"
+          ],
+          "expect": {
+            "result": {
+              "status": "APPROVED"
+            }
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.claim_v1('refund_invoice'::pg_catalog.text, 60::pg_catalog.int4)",
+          "params": [],
+          "expect": {
+            "result": {
+              "action_uid": "${sibling_uid}"
+            }
+          },
+          "capture": {
+            "sibling_gen": "claim_generation"
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.fail_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text, $4::pg_catalog.bool, $5::pg_catalog.bool)",
+          "params": [
+            "${sibling_uid}",
+            "${sibling_gen}",
+            "test",
+            "true",
+            "false"
+          ],
+          "expect": {
+            "result": "FAILED"
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.revoke_subtree_v1($1::pg_catalog.text, $2::pg_catalog.bytea)",
+          "params": [
+            "${sibling}",
+            "\\x${sibling_sha}"
+          ],
+          "expect": {
+            "result": {
+              "revoked_grants": 1,
+              "canceled_actions": 0,
+              "target_revoked": true
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.list_delegations_v1($1::pg_catalog.text)",
+          "params": [
+            "${sibling}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "28000",
+              "message": "GRANT_INVALID"
+            }
+          }
+        }
+      ],
+      "profile": "v07"
+    },
+    {
+      "id": "v07.subtree_uses_and_child_limit",
+      "title": "Siblings share an ancestor use ceiling and revoked child slots still count",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.delegate_v1($1::pg_catalog.text, $2::pg_catalog.bytea, $3::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "\\x${uses_sha}",
+            {
+              "json": {
+                "max_uses": 1,
+                "delegable": true
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "grant_sha256": "${uses_sha}"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.delegate_v1($1::pg_catalog.text, $2::pg_catalog.bytea, $3::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "\\x${unused_sha}",
+            {
+              "json": {}
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0429",
+              "message": "DELEGATION_LIMIT_EXCEEDED"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.delegate_v1($1::pg_catalog.text, $2::pg_catalog.bytea, $3::pg_catalog.jsonb)",
+          "params": [
+            "${uses}",
+            "\\x${uses_a_sha}",
+            {
+              "json": {}
+            }
+          ],
+          "expect": {
+            "result": {
+              "effective_bounds": {
+                "max_uses": 1
+              }
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.delegate_v1($1::pg_catalog.text, $2::pg_catalog.bytea, $3::pg_catalog.jsonb)",
+          "params": [
+            "${uses}",
+            "\\x${uses_b_sha}",
+            {
+              "json": {}
+            }
+          ],
+          "expect": {
+            "result": {
+              "effective_bounds": {
+                "max_uses": 1
+              }
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${uses_a}",
+            "refund_invoice",
+            "w2_use_one_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1,
+                  "reason": ""
+                }
+              }
+            }
+          ],
+          "expect": {
+            "result": {
+              "status": "APPROVED"
+            }
+          },
+          "capture": {
+            "use_uid": "action_uid"
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.claim_v1('refund_invoice'::pg_catalog.text, 60::pg_catalog.int4)",
+          "params": [],
+          "expect": {
+            "result": {
+              "action_uid": "${use_uid}"
+            }
+          },
+          "capture": {
+            "use_gen": "claim_generation"
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.fail_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text, $4::pg_catalog.bool, $5::pg_catalog.bool)",
+          "params": [
+            "${use_uid}",
+            "${use_gen}",
+            "test",
+            "true",
+            "false"
+          ],
+          "expect": {
+            "result": "FAILED"
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${uses_b}",
+            "refund_invoice",
+            "w2_use_two_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1,
+                  "reason": ""
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0402",
+              "message": "CAP_USES_EXCEEDED"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${uses_b}",
+            "w2_use_two_${run}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0404",
+              "message": "NOT_FOUND"
+            }
+          }
+        }
+      ],
+      "profile": "v07"
+    },
+    {
+      "id": "v07.journal_rejects_orphans",
+      "title": "Deferred journal constraints reject receipt-only, posting-only, and mismatched pairs at COMMIT",
+      "steps": [
+        {
+          "role": "projector",
+          "exec": "BEGIN",
+          "params": []
+        },
+        {
+          "role": "projector",
+          "call": "pgcage_api.record_projection_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text)",
+          "params": [
+            "${journal_uid}",
+            "${journal_gen}",
+            "re_v07_${run}"
+          ],
+          "expect": {
+            "result": {
+              "status": "RECORDED",
+              "action_uid": "${journal_uid}"
+            }
+          }
+        },
+        {
+          "role": "projector",
+          "exec": "COMMIT",
+          "params": [],
+          "expect": {
+            "error": {
+              "sqlstate": "23503",
+              "constraint": "pgcage_receipt_has_journal_invoices"
+            }
+          }
+        },
+        {
+          "role": "projector",
+          "exec": "BEGIN",
+          "params": []
+        },
+        {
+          "role": "projector",
+          "exec": "INSERT INTO billing.invoice_refunds (action_uid, org_id, invoice_id, amount_cents, provider_ref, tenant_id, subject_key, claim_generation) VALUES ($1::pg_catalog.uuid, $2::pg_catalog.uuid, $3::pg_catalog.uuid, $4::pg_catalog.int8, $5::pg_catalog.text, $6::pg_catalog.text, $7::pg_catalog.text, $8::pg_catalog.int4)",
+          "params": [
+            "${journal_uid}",
+            "${org_a}",
+            "${inv_a1}",
+            "1200",
+            "re_v07_${run}",
+            "${org_a}",
+            "1|u:36:${org_a}|u:36:${inv_a1}",
+            "${journal_gen}"
+          ],
+          "expect": {
+            "rowcount": 1
+          }
+        },
+        {
+          "role": "projector",
+          "exec": "COMMIT",
+          "params": [],
+          "expect": {
+            "error": {
+              "sqlstate": "23503",
+              "constraint": "pgcage_journal_has_receipt_invoices"
+            }
+          }
+        },
+        {
+          "role": "projector",
+          "exec": "BEGIN",
+          "params": []
+        },
+        {
+          "role": "projector",
+          "call": "pgcage_api.record_projection_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text)",
+          "params": [
+            "${journal_uid}",
+            "${journal_gen}",
+            "re_v07_${run}"
+          ],
+          "expect": {
+            "result": {
+              "status": "RECORDED",
+              "action_uid": "${journal_uid}"
+            }
+          }
+        },
+        {
+          "role": "projector",
+          "exec": "INSERT INTO billing.invoice_refunds (action_uid, org_id, invoice_id, amount_cents, provider_ref, tenant_id, subject_key, claim_generation) VALUES ($1::pg_catalog.uuid, $2::pg_catalog.uuid, $3::pg_catalog.uuid, $4::pg_catalog.int8, $5::pg_catalog.text, $6::pg_catalog.text, $7::pg_catalog.text, $8::pg_catalog.int4)",
+          "params": [
+            "${journal_uid}",
+            "${org_a}",
+            "${inv_a1}",
+            "1201",
+            "re_v07_${run}",
+            "${org_a}",
+            "1|u:36:${org_a}|u:36:${inv_a1}",
+            "${journal_gen}"
+          ],
+          "expect": {
+            "rowcount": 1
+          }
+        },
+        {
+          "role": "projector",
+          "exec": "COMMIT",
+          "params": [],
+          "expect": {
+            "error": {
+              "sqlstate": "23503",
+              "constraint": {
+                "$regex": "^(pgcage_receipt_has_journal_invoices|pgcage_journal_has_receipt_invoices)$"
+              }
+            }
+          }
+        }
+      ],
+      "profile": "v07"
+    },
+    {
+      "id": "v07.journal_commits_and_replays",
+      "title": "One backend holds receipt-first posting, replay skips DML, and tamper attempts roll back",
+      "steps": [
+        {
+          "role": "projector",
+          "exec": "BEGIN",
+          "params": []
+        },
+        {
+          "role": "projector",
+          "call": "pg_catalog.pg_backend_pid()",
+          "params": [],
+          "expect": {
+            "result": {
+              "$type": "number"
+            }
+          },
+          "capture": {
+            "journal_pid": ""
+          }
+        },
+        {
+          "role": "projector",
+          "call": "pgcage_api.record_projection_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text)",
+          "params": [
+            "${journal_uid}",
+            "${journal_gen}",
+            "re_v07_${run}"
+          ],
+          "expect": {
+            "result": {
+              "status": "RECORDED",
+              "action_uid": "${journal_uid}"
+            }
+          }
+        },
+        {
+          "role": "projector",
+          "exec": "UPDATE billing.invoices SET refunded_cents = refunded_cents + $1::pg_catalog.int8 WHERE org_id = $2::pg_catalog.uuid AND id = $3::pg_catalog.uuid",
+          "params": [
+            "1200",
+            "${org_a}",
+            "${inv_a1}"
+          ],
+          "expect": {
+            "rowcount": 1
+          }
+        },
+        {
+          "role": "projector",
+          "exec": "INSERT INTO billing.invoice_refunds (action_uid, org_id, invoice_id, amount_cents, provider_ref, tenant_id, subject_key, claim_generation) VALUES ($1::pg_catalog.uuid, $2::pg_catalog.uuid, $3::pg_catalog.uuid, $4::pg_catalog.int8, $5::pg_catalog.text, $6::pg_catalog.text, $7::pg_catalog.text, $8::pg_catalog.int4)",
+          "params": [
+            "${journal_uid}",
+            "${org_a}",
+            "${inv_a1}",
+            "1200",
+            "re_v07_${run}",
+            "${org_a}",
+            "1|u:36:${org_a}|u:36:${inv_a1}",
+            "${journal_gen}"
+          ],
+          "expect": {
+            "rowcount": 1
+          }
+        },
+        {
+          "role": "projector",
+          "call": "pg_catalog.pg_backend_pid()",
+          "params": [],
+          "expect": {
+            "result": "${journal_pid}"
+          }
+        },
+        {
+          "role": "projector",
+          "exec": "COMMIT",
+          "params": []
+        },
+        {
+          "role": "projector",
+          "exec": "BEGIN",
+          "params": []
+        },
+        {
+          "role": "projector",
+          "call": "pgcage_api.record_projection_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text)",
+          "params": [
+            "${journal_uid}",
+            "${journal_gen}",
+            "re_v07_${run}"
+          ],
+          "expect": {
+            "result": {
+              "status": "REPLAY",
+              "action_uid": "${journal_uid}"
+            }
+          }
+        },
+        {
+          "role": "projector",
+          "exec": "COMMIT",
+          "params": []
+        },
+        {
+          "role": "projector",
+          "call": "pgcage_api.record_projection_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text)",
+          "params": [
+            "${journal_uid}",
+            "2",
+            "re_v07_${run}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0409",
+              "message": "STALE_GENERATION"
+            }
+          }
+        },
+        {
+          "role": "projector",
+          "call": "pgcage_api.record_projection_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text)",
+          "params": [
+            "${journal_uid}",
+            "${journal_gen}",
+            "re_wrong_${run}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "P0409",
+              "message": "PROJECTION_CONFLICT"
+            }
+          }
+        },
+        {
+          "role": "journal_owner",
+          "exec": "BEGIN",
+          "params": []
+        },
+        {
+          "role": "journal_owner",
+          "call": "pg_catalog.pg_backend_pid()",
+          "params": [],
+          "expect": {
+            "result": {
+              "$type": "number"
+            }
+          }
+        },
+        {
+          "role": "journal_owner",
+          "exec": "UPDATE billing.invoice_refunds SET amount_cents = 1 WHERE action_uid = $1::pg_catalog.uuid",
+          "params": [
+            "${journal_uid}"
+          ],
+          "expect": {
+            "rowcount": 1
+          }
+        },
+        {
+          "role": "journal_owner",
+          "exec": "COMMIT",
+          "params": [],
+          "expect": {
+            "error": {
+              "sqlstate": "23503",
+              "constraint": {
+                "$regex": "^(pgcage_receipt_has_journal_invoices|pgcage_journal_has_receipt_invoices)$"
+              }
+            }
+          }
+        },
+        {
+          "role": "journal_owner",
+          "exec": "BEGIN",
+          "params": []
+        },
+        {
+          "role": "journal_owner",
+          "call": "pg_catalog.pg_backend_pid()",
+          "params": [],
+          "expect": {
+            "result": {
+              "$type": "number"
+            }
+          }
+        },
+        {
+          "role": "journal_owner",
+          "exec": "DELETE FROM billing.invoice_refunds WHERE action_uid = $1::pg_catalog.uuid",
+          "params": [
+            "${journal_uid}"
+          ],
+          "expect": {
+            "rowcount": 1
+          }
+        },
+        {
+          "role": "journal_owner",
+          "exec": "COMMIT",
+          "params": [],
+          "expect": {
+            "error": {
+              "sqlstate": "23503",
+              "constraint": "pgcage_receipt_has_journal_invoices"
+            }
+          }
+        },
+        {
+          "role": "projector",
+          "call": "(SELECT pg_catalog.jsonb_build_object('amount', amount_cents, 'tenant', tenant_id, 'subject', subject_key, 'generation', claim_generation, 'reference', provider_ref) FROM billing.invoice_refunds WHERE action_uid = $1::pg_catalog.uuid)",
+          "params": [
+            "${journal_uid}"
+          ],
+          "expect": {
+            "result": {
+              "amount": 1200,
+              "tenant": "${org_a}",
+              "subject": "1|u:36:${org_a}|u:36:${inv_a1}",
+              "generation": "${journal_gen}",
+              "reference": "re_v07_${run}"
+            }
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.finish_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text)",
+          "params": [
+            "${journal_uid}",
+            "${journal_gen}",
+            "re_v07_${run}"
+          ],
+          "expect": {
+            "result": true
+          }
+        },
+        {
+          "role": "exec",
+          "call": "agent_api.action_status_v1($1::pg_catalog.text, $2::pg_catalog.text)",
+          "params": [
+            "${root}",
+            "w2_journal_${run}"
+          ],
+          "expect": {
+            "result": {
+              "status": "EXECUTED",
+              "projection_confirmed": true
+            }
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.claim_v1('refund_invoice'::pg_catalog.text, 60::pg_catalog.int4)",
+          "params": [],
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "profile": "v07"
+    },
+    {
+      "id": "v07.canonical_raw_sql",
+      "title": "Compiled SQL distinguishes missing args, optional null, scaled numbers, and request size",
+      "steps": [
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "refund_invoice",
+            "w2_optional_null_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1200,
+                  "reason": null
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:reason"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "refund_invoice",
+            "missing_args_${run}",
+            "{\"subject\":{\"id\":\"${inv_a1}\"}}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:missing_required"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "refund_invoice",
+            "null_args_${run}",
+            "{\"subject\":{\"id\":\"${inv_a1}\"},\"args\":null}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:shape"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "refund_invoice",
+            "scaled_${run}",
+            "{\"subject\":{\"id\":\"${inv_a1}\"},\"args\":{\"amount_cents\":10e-1}}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:amount_cents"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "refund_invoice",
+            "exponent_${run}",
+            "{\"subject\":{\"id\":\"${inv_a1}\"},\"args\":{\"amount_cents\":0.1e1}}"
+          ],
+          "expect": {
+            "result": {
+              "status": "APPROVED"
+            }
+          },
+          "capture": {
+            "raw_uid": "action_uid"
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.claim_v1('refund_invoice'::pg_catalog.text, 60::pg_catalog.int4)",
+          "params": [],
+          "expect": {
+            "result": {
+              "action_uid": "${raw_uid}"
+            }
+          },
+          "capture": {
+            "raw_gen": "claim_generation"
+          }
+        },
+        {
+          "role": "worker",
+          "call": "pgcage_api.fail_v1($1::pg_catalog.uuid, $2::pg_catalog.int4, $3::pg_catalog.text, $4::pg_catalog.bool, $5::pg_catalog.bool)",
+          "params": [
+            "${raw_uid}",
+            "${raw_gen}",
+            "test",
+            "true",
+            "false"
+          ],
+          "expect": {
+            "result": "FAILED"
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "refund_invoice",
+            "prototype_key_${run}",
+            {
+              "json": {
+                "subject": {
+                  "id": "${inv_a1}"
+                },
+                "args": {
+                  "amount_cents": 1,
+                  "__proto__": {
+                    "a": 1
+                  }
+                }
+              }
+            }
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:unknown_key"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, $4::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "refund_invoice",
+            "nul_escape_${run}",
+            "{\"subject\":{\"id\":\"${inv_a1}\"},\"args\":{\"amount_cents\":1,\"reason\":\"\\u0000\"}}"
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22P05"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, ($4::pg_catalog.text || pg_catalog.repeat('x', 8090) || '\"}}')::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "refund_invoice",
+            "request_8192_${run}",
+            "{\"subject\":{\"id\":\"${inv_a1}\"},\"args\":{\"amount_cents\":1,\"reason\":\""
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:reason"
+            }
+          }
+        },
+        {
+          "role": "exec",
+          "call": "pgcage_api.submit_v1($1::pg_catalog.text, $2::pg_catalog.text, $3::pg_catalog.text, ($4::pg_catalog.text || pg_catalog.repeat('x', 8091) || '\"}}')::pg_catalog.jsonb)",
+          "params": [
+            "${root}",
+            "refund_invoice",
+            "request_8193_${run}",
+            "{\"subject\":{\"id\":\"${inv_a1}\"},\"args\":{\"amount_cents\":1,\"reason\":\""
+          ],
+          "expect": {
+            "error": {
+              "sqlstate": "22023",
+              "message": "BAD_ARGS:shape"
+            }
+          }
+        }
+      ],
+      "profile": "v07"
+    }
+  ],
+  "canonicalization_spec": {
+    "verbs": {
+      "refund_invoice": {
+        "args": {
+          "amount_cents": {
+            "type": "int",
+            "min": 1,
+            "max": 50000
+          },
+          "reason": {
+            "type": "text",
+            "max_len": 200,
+            "default": ""
+          }
+        }
+      },
+      "scalars": {
+        "args": {
+          "z": {
+            "type": "uuid"
+          },
+          "aa": {
+            "type": "bool",
+            "default": false
+          },
+          "mode": {
+            "type": "enum",
+            "values": [
+              "low",
+              "high"
+            ],
+            "default": "low"
+          },
+          "n": {
+            "type": "int",
+            "min": -9007199254740991,
+            "max": 9007199254740991,
+            "default": -7
+          },
+          "phone": {
+            "type": "format",
+            "format": "e164",
+            "max_len": 16,
+            "default": "+15551234567"
+          },
+          "slug": {
+            "type": "format",
+            "format": "slug",
+            "max_len": 64,
+            "default": "hello-world"
+          },
+          "token": {
+            "type": "format",
+            "format": "ascii_token",
+            "max_len": 256,
+            "default": "legacy:token"
+          },
+          "txt": {
+            "type": "text",
+            "max_len": 2,
+            "default": ""
+          }
+        }
+      },
+      "empty": {},
+      "bounded": {
+        "args": {
+          "a": {
+            "type": "text",
+            "max_len": 2000
+          },
+          "b": {
+            "type": "text",
+            "max_len": 2000
+          },
+          "c": {
+            "type": "text",
+            "max_len": 2000
+          },
+          "d": {
+            "type": "text",
+            "max_len": 2000
+          },
+          "e": {
+            "type": "text",
+            "max_len": 2000
+          }
+        }
+      }
+    }
+  }
+}

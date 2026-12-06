@@ -1,0 +1,797 @@
+{
+ "meta": {
+  "server_version": "18.7",
+  "database": "postgres",
+  "reader": "postgres",
+  "transaction": "REPEATABLE READ READ ONLY",
+  "xid_assigned": false,
+  "snapshot_ms": 113.79,
+  "mode": "audit",
+  "audited_principals": [
+   "PUBLIC"
+  ],
+  "missing_roles": [],
+  "schemas": "all user schemas",
+  "include_extensions": false,
+  "total_ms": 119.93
+ },
+ "warnings": [],
+ "inventory": {
+  "relations": 58,
+  "tables": 58,
+  "tables_by_schema": {
+   "public": 58
+  },
+  "views": 0,
+  "policies": 0,
+  "routines": 72,
+  "extension_owned_routines": 68,
+  "extensions": [
+   "pg_trgm",
+   "pgcrypto",
+   "plpgsql"
+  ],
+  "schemas": {
+   "public": {
+    "owner": "pg_database_owner",
+    "acl": [
+     "PUBLIC:USAGE by pg_database_owner",
+     "pg_database_owner:CREATE by pg_database_owner",
+     "pg_database_owner:USAGE by pg_database_owner"
+    ],
+    "extension": null
+   }
+  },
+  "trusted_schemas": [
+   "information_schema",
+   "pg_catalog",
+   "public"
+  ],
+  "user_casts": []
+ },
+ "rules": [
+  {
+   "code": "A1_RLS_POSTURE",
+   "title": "Row-level security posture",
+   "status": "INFO",
+   "summary": {
+    "tables": 58,
+    "rls_enabled": 0,
+    "without_rls": 58,
+    "without_rls_high_write": 0,
+    "without_rls_warn_read_or_default": 0,
+    "without_rls_info_unexposed": 58,
+    "rls_enabled_zero_policies": 0,
+    "unconditional_policies": 0,
+    "unconditional_write_policies": 0,
+    "unconditional_select_policies": 0,
+    "table_owner_rls_bypass": 0,
+    "security_definer_views_bypassing_rls": 0,
+    "policies": 0
+   },
+   "findings": {
+    "tables_without_rls": [
+     "public.\"Account\"",
+     "public.\"AdminRule\"",
+     "public.\"AdminRuleMatch\"",
+     "public.\"AdminTag\"",
+     "public.\"AnonymousVerificationToken\"",
+     "public.\"ApiToken\"",
+     "public.\"AuthHandoff\"",
+     "public.\"AvatarImage\"",
+     "public.\"BackgroundJob\"",
+     "public.\"BackgroundJobTask\"",
+     "public.\"Counter\"",
+     "public.\"CscCredential\"",
+     "public.\"CscSession\"",
+     "public.\"DataContent\"",
+     "public.\"DocumentAuditLog\"",
+     "public.\"DocumentData\"",
+     "public.\"DocumentMeta\"",
+     "public.\"DocumentShareLink\"",
+     "public.\"EmailDomain\"",
+     "public.\"EmailTransport\"",
+     "public.\"EmbedSignature\"",
+     "public.\"Envelope\"",
+     "public.\"EnvelopeAttachment\"",
+     "public.\"EnvelopeContent\"",
+     "public.\"EnvelopeItem\"",
+     "public.\"Field\"",
+     "public.\"Folder\"",
+     "public.\"Organisation\"",
+     "public.\"OrganisationAuthenticationPortal\"",
+     "public.\"OrganisationClaim\"",
+     "public.\"OrganisationEmail\"",
+     "public.\"OrganisationGlobalSettings\"",
+     "public.\"OrganisationGroup\"",
+     "public.\"OrganisationGroupMember\"",
+     "public.\"OrganisationMember\"",
+     "public.\"OrganisationMemberInvite\"",
+     "public.\"OrganisationMonthlyStat\"",
+     "public.\"Passkey\"",
+     "public.\"PasswordResetToken\"",
+     "public.\"RateLimit\"",
+     "public.\"Recipient\"",
+     "public.\"Session\"",
+     "public.\"Signature\"",
+     "public.\"SiteSettings\"",
+     "public.\"Subscription\"",
+     "public.\"SubscriptionClaim\"",
+     "public.\"Team\"",
+     "public.\"TeamEmail\"",
+     "public.\"TeamEmailVerification\"",
+     "public.\"TeamGlobalSettings\"",
+     "public.\"TeamGroup\"",
+     "public.\"TeamProfile\"",
+     "public.\"TemplateDirectLink\"",
+     "public.\"User\"",
+     "public.\"UserSecurityAuditLog\"",
+     "public.\"VerificationToken\"",
+     "public.\"Webhook\"",
+     "public.\"WebhookCall\""
+    ],
+    "tables_without_rls_high": [],
+    "tables_without_rls_warn": [],
+    "tables_without_rls_info": [
+     "public.\"Account\"",
+     "public.\"AdminRule\"",
+     "public.\"AdminRuleMatch\"",
+     "public.\"AdminTag\"",
+     "public.\"AnonymousVerificationToken\"",
+     "public.\"ApiToken\"",
+     "public.\"AuthHandoff\"",
+     "public.\"AvatarImage\"",
+     "public.\"BackgroundJob\"",
+     "public.\"BackgroundJobTask\"",
+     "public.\"Counter\"",
+     "public.\"CscCredential\"",
+     "public.\"CscSession\"",
+     "public.\"DataContent\"",
+     "public.\"DocumentAuditLog\"",
+     "public.\"DocumentData\"",
+     "public.\"DocumentMeta\"",
+     "public.\"DocumentShareLink\"",
+     "public.\"EmailDomain\"",
+     "public.\"EmailTransport\"",
+     "public.\"EmbedSignature\"",
+     "public.\"Envelope\"",
+     "public.\"EnvelopeAttachment\"",
+     "public.\"EnvelopeContent\"",
+     "public.\"EnvelopeItem\"",
+     "public.\"Field\"",
+     "public.\"Folder\"",
+     "public.\"Organisation\"",
+     "public.\"OrganisationAuthenticationPortal\"",
+     "public.\"OrganisationClaim\"",
+     "public.\"OrganisationEmail\"",
+     "public.\"OrganisationGlobalSettings\"",
+     "public.\"OrganisationGroup\"",
+     "public.\"OrganisationGroupMember\"",
+     "public.\"OrganisationMember\"",
+     "public.\"OrganisationMemberInvite\"",
+     "public.\"OrganisationMonthlyStat\"",
+     "public.\"Passkey\"",
+     "public.\"PasswordResetToken\"",
+     "public.\"RateLimit\"",
+     "public.\"Recipient\"",
+     "public.\"Session\"",
+     "public.\"Signature\"",
+     "public.\"SiteSettings\"",
+     "public.\"Subscription\"",
+     "public.\"SubscriptionClaim\"",
+     "public.\"Team\"",
+     "public.\"TeamEmail\"",
+     "public.\"TeamEmailVerification\"",
+     "public.\"TeamGlobalSettings\"",
+     "public.\"TeamGroup\"",
+     "public.\"TeamProfile\"",
+     "public.\"TemplateDirectLink\"",
+     "public.\"User\"",
+     "public.\"UserSecurityAuditLog\"",
+     "public.\"VerificationToken\"",
+     "public.\"Webhook\"",
+     "public.\"WebhookCall\""
+    ],
+    "rls_enabled_zero_policies": [],
+    "unconditional_policies": [],
+    "unconditional_write_policies": [],
+    "unconditional_select_policies": [],
+    "table_owner_rls_bypass": [],
+    "security_definer_views_bypassing_rls": []
+   }
+  },
+  {
+   "code": "A2_GRANT_EXPOSURE",
+   "title": "Grant exposure per principal (PUBLIC + audited roles)",
+   "status": "OK",
+   "summary": {
+    "PUBLIC": {
+     "select": 0,
+     "write_tables": 0,
+     "unguarded_writes": 0,
+     "rls_bypass_tables": 0,
+     "elevated_capability_tables": 0,
+     "schema_create": 0,
+     "default_acls": 0,
+     "privileged_attributes": [],
+     "set_role_escalations": 0
+    }
+   },
+   "findings": {
+    "PUBLIC": {
+     "reach": {
+      "SELECT": 0,
+      "INSERT": 0,
+      "UPDATE": 0,
+      "DELETE": 0,
+      "TRUNCATE": 0,
+      "REFERENCES": 0,
+      "TRIGGER": 0,
+      "MAINTAIN": 0
+     },
+     "sequence_usage_or_update": [],
+     "rls_bypassing_privileges": [],
+     "elevated_table_capabilities": [],
+     "direct_writes": [],
+     "unguarded_writes": [],
+     "schema_create": [],
+     "default_acls": [],
+     "default_acl_table_writes": [],
+     "privileged_attributes": {},
+     "set_role_reachable": [],
+     "set_role_escalations": []
+    }
+   }
+  },
+  {
+   "code": "A3_SECDEF_HYGIENE",
+   "title": "SECURITY DEFINER hygiene and RPC exposure",
+   "status": "OK",
+   "summary": {
+    "security_definer_routines": 0,
+    "unsafe": 0,
+    "missing_search_path": 0,
+    "missing_trailing_pg_temp": 0,
+    "untrusted_writable_schema": 0,
+    "reachable_by_public_or_audited_role": 0,
+    "rpc_exposed_definers": 0,
+    "extension_definers_skipped": 0
+   },
+   "findings": {
+    "unsafe_definers": [],
+    "rpc_exposed_definers": []
+   }
+  },
+  {
+   "code": "A4_CASCADE_AND_TRIGGERS",
+   "title": "Cascading foreign keys and user triggers",
+   "status": "INFO",
+   "summary": {
+    "cascading_fks": 73,
+    "on_delete_cascade": 55,
+    "on_update_cascade": 73,
+    "set_null_or_default": 14,
+    "user_triggers": 0,
+    "security_definer_triggers": 0,
+    "invoker_triggers": 0,
+    "unknown_metadata_triggers": 0
+   },
+   "findings": {
+    "cascading_fks": [
+     {
+      "fk": "public.\"Account\"/\"Account_userId_fkey\"",
+      "child": "public.\"Account\"",
+      "parent": "public.\"User\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AdminRuleMatch\"/\"AdminRuleMatch_actorUserId_fkey\"",
+      "child": "public.\"AdminRuleMatch\"",
+      "parent": "public.\"User\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AdminRuleMatch\"/\"AdminRuleMatch_ruleId_fkey\"",
+      "child": "public.\"AdminRuleMatch\"",
+      "parent": "public.\"AdminRule\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AdminTag\"/\"AdminTag_adminRuleId_fkey\"",
+      "child": "public.\"AdminTag\"",
+      "parent": "public.\"AdminRule\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AdminTag\"/\"AdminTag_createdByUserId_fkey\"",
+      "child": "public.\"AdminTag\"",
+      "parent": "public.\"User\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AdminTag\"/\"AdminTag_organisationId_fkey\"",
+      "child": "public.\"AdminTag\"",
+      "parent": "public.\"Organisation\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AdminTag\"/\"AdminTag_userId_fkey\"",
+      "child": "public.\"AdminTag\"",
+      "parent": "public.\"User\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"ApiToken\"/\"ApiToken_teamId_fkey\"",
+      "child": "public.\"ApiToken\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"ApiToken\"/\"ApiToken_userId_fkey\"",
+      "child": "public.\"ApiToken\"",
+      "parent": "public.\"User\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"BackgroundJobTask\"/\"BackgroundJobTask_jobId_fkey\"",
+      "child": "public.\"BackgroundJobTask\"",
+      "parent": "public.\"BackgroundJob\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"CscCredential\"/\"CscCredential_recipientId_fkey\"",
+      "child": "public.\"CscCredential\"",
+      "parent": "public.\"Recipient\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"CscSession\"/\"CscSession_recipientId_fkey\"",
+      "child": "public.\"CscSession\"",
+      "parent": "public.\"Recipient\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"DocumentAuditLog\"/\"DocumentAuditLog_envelopeId_fkey\"",
+      "child": "public.\"DocumentAuditLog\"",
+      "parent": "public.\"Envelope\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"DocumentShareLink\"/\"DocumentShareLink_envelopeId_fkey\"",
+      "child": "public.\"DocumentShareLink\"",
+      "parent": "public.\"Envelope\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EmailDomain\"/\"EmailDomain_organisationId_fkey\"",
+      "child": "public.\"EmailDomain\"",
+      "parent": "public.\"Organisation\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EmbedSignature\"/\"EmbedSignature_organisationId_fkey\"",
+      "child": "public.\"EmbedSignature\"",
+      "parent": "public.\"Organisation\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Envelope\"/\"Envelope_documentMetaId_fkey\"",
+      "child": "public.\"Envelope\"",
+      "parent": "public.\"DocumentMeta\"",
+      "on_delete": "RESTRICT",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Envelope\"/\"Envelope_folderId_fkey\"",
+      "child": "public.\"Envelope\"",
+      "parent": "public.\"Folder\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Envelope\"/\"Envelope_teamId_fkey\"",
+      "child": "public.\"Envelope\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Envelope\"/\"Envelope_userId_fkey\"",
+      "child": "public.\"Envelope\"",
+      "parent": "public.\"User\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EnvelopeAttachment\"/\"EnvelopeAttachment_envelopeId_fkey\"",
+      "child": "public.\"EnvelopeAttachment\"",
+      "parent": "public.\"Envelope\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EnvelopeContent\"/\"EnvelopeContent_dataContentId_fkey\"",
+      "child": "public.\"EnvelopeContent\"",
+      "parent": "public.\"DataContent\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EnvelopeContent\"/\"EnvelopeContent_envelopeId_fkey\"",
+      "child": "public.\"EnvelopeContent\"",
+      "parent": "public.\"Envelope\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EnvelopeContent\"/\"EnvelopeContent_envelopeItemId_fkey\"",
+      "child": "public.\"EnvelopeContent\"",
+      "parent": "public.\"EnvelopeItem\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EnvelopeItem\"/\"EnvelopeItem_documentDataId_fkey\"",
+      "child": "public.\"EnvelopeItem\"",
+      "parent": "public.\"DocumentData\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EnvelopeItem\"/\"EnvelopeItem_envelopeId_fkey\"",
+      "child": "public.\"EnvelopeItem\"",
+      "parent": "public.\"Envelope\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Field\"/\"Field_envelopeId_fkey\"",
+      "child": "public.\"Field\"",
+      "parent": "public.\"Envelope\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Field\"/\"Field_envelopeItemId_fkey\"",
+      "child": "public.\"Field\"",
+      "parent": "public.\"EnvelopeItem\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Field\"/\"Field_recipientId_fkey\"",
+      "child": "public.\"Field\"",
+      "parent": "public.\"Recipient\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Folder\"/\"Folder_parentId_fkey\"",
+      "child": "public.\"Folder\"",
+      "parent": "public.\"Folder\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Folder\"/\"Folder_teamId_fkey\"",
+      "child": "public.\"Folder\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Folder\"/\"Folder_userId_fkey\"",
+      "child": "public.\"Folder\"",
+      "parent": "public.\"User\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Organisation\"/\"Organisation_avatarImageId_fkey\"",
+      "child": "public.\"Organisation\"",
+      "parent": "public.\"AvatarImage\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Organisation\"/\"Organisation_organisationAuthenticationPortalId_fkey\"",
+      "child": "public.\"Organisation\"",
+      "parent": "public.\"OrganisationAuthenticationPortal\"",
+      "on_delete": "RESTRICT",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Organisation\"/\"Organisation_organisationClaimId_fkey\"",
+      "child": "public.\"Organisation\"",
+      "parent": "public.\"OrganisationClaim\"",
+      "on_delete": "RESTRICT",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Organisation\"/\"Organisation_organisationGlobalSettingsId_fkey\"",
+      "child": "public.\"Organisation\"",
+      "parent": "public.\"OrganisationGlobalSettings\"",
+      "on_delete": "RESTRICT",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Organisation\"/\"Organisation_ownerUserId_fkey\"",
+      "child": "public.\"Organisation\"",
+      "parent": "public.\"User\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OrganisationClaim\"/\"OrganisationClaim_emailTransportId_fkey\"",
+      "child": "public.\"OrganisationClaim\"",
+      "parent": "public.\"EmailTransport\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OrganisationEmail\"/\"OrganisationEmail_emailDomainId_fkey\"",
+      "child": "public.\"OrganisationEmail\"",
+      "parent": "public.\"EmailDomain\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OrganisationEmail\"/\"OrganisationEmail_organisationId_fkey\"",
+      "child": "public.\"OrganisationEmail\"",
+      "parent": "public.\"Organisation\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OrganisationGlobalSettings\"/\"OrganisationGlobalSettings_emailId_fkey\"",
+      "child": "public.\"OrganisationGlobalSettings\"",
+      "parent": "public.\"OrganisationEmail\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OrganisationGroup\"/\"OrganisationGroup_organisationId_fkey\"",
+      "child": "public.\"OrganisationGroup\"",
+      "parent": "public.\"Organisation\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OrganisationGroupMember\"/\"OrganisationGroupMember_groupId_fkey\"",
+      "child": "public.\"OrganisationGroupMember\"",
+      "parent": "public.\"OrganisationGroup\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OrganisationGroupMember\"/\"OrganisationGroupMember_organisationMemberId_fkey\"",
+      "child": "public.\"OrganisationGroupMember\"",
+      "parent": "public.\"OrganisationMember\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OrganisationMember\"/\"OrganisationMember_organisationId_fkey\"",
+      "child": "public.\"OrganisationMember\"",
+      "parent": "public.\"Organisation\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OrganisationMember\"/\"OrganisationMember_userId_fkey\"",
+      "child": "public.\"OrganisationMember\"",
+      "parent": "public.\"User\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OrganisationMemberInvite\"/\"OrganisationMemberInvite_organisationId_fkey\"",
+      "child": "public.\"OrganisationMemberInvite\"",
+      "parent": "public.\"Organisation\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OrganisationMonthlyStat\"/\"OrganisationMonthlyStat_organisationId_fkey\"",
+      "child": "public.\"OrganisationMonthlyStat\"",
+      "parent": "public.\"Organisation\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Passkey\"/\"Passkey_userId_fkey\"",
+      "child": "public.\"Passkey\"",
+      "parent": "public.\"User\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"PasswordResetToken\"/\"PasswordResetToken_userId_fkey\"",
+      "child": "public.\"PasswordResetToken\"",
+      "parent": "public.\"User\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Recipient\"/\"Recipient_envelopeId_fkey\"",
+      "child": "public.\"Recipient\"",
+      "parent": "public.\"Envelope\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Session\"/\"Session_userId_fkey\"",
+      "child": "public.\"Session\"",
+      "parent": "public.\"User\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Signature\"/\"Signature_fieldId_fkey\"",
+      "child": "public.\"Signature\"",
+      "parent": "public.\"Field\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Signature\"/\"Signature_recipientId_fkey\"",
+      "child": "public.\"Signature\"",
+      "parent": "public.\"Recipient\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"SiteSettings\"/\"SiteSettings_lastModifiedByUserId_fkey\"",
+      "child": "public.\"SiteSettings\"",
+      "parent": "public.\"User\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Subscription\"/\"Subscription_organisationId_fkey\"",
+      "child": "public.\"Subscription\"",
+      "parent": "public.\"Organisation\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"SubscriptionClaim\"/\"SubscriptionClaim_emailTransportId_fkey\"",
+      "child": "public.\"SubscriptionClaim\"",
+      "parent": "public.\"EmailTransport\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Team\"/\"Team_avatarImageId_fkey\"",
+      "child": "public.\"Team\"",
+      "parent": "public.\"AvatarImage\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Team\"/\"Team_organisationId_fkey\"",
+      "child": "public.\"Team\"",
+      "parent": "public.\"Organisation\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Team\"/\"Team_teamGlobalSettingsId_fkey\"",
+      "child": "public.\"Team\"",
+      "parent": "public.\"TeamGlobalSettings\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"TeamEmail\"/\"TeamEmail_teamId_fkey\"",
+      "child": "public.\"TeamEmail\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"TeamEmailVerification\"/\"TeamEmailVerification_teamId_fkey\"",
+      "child": "public.\"TeamEmailVerification\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"TeamGlobalSettings\"/\"TeamGlobalSettings_emailId_fkey\"",
+      "child": "public.\"TeamGlobalSettings\"",
+      "parent": "public.\"OrganisationEmail\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"TeamGroup\"/\"TeamGroup_organisationGroupId_fkey\"",
+      "child": "public.\"TeamGroup\"",
+      "parent": "public.\"OrganisationGroup\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"TeamGroup\"/\"TeamGroup_teamId_fkey\"",
+      "child": "public.\"TeamGroup\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"TeamProfile\"/\"TeamProfile_teamId_fkey\"",
+      "child": "public.\"TeamProfile\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"TemplateDirectLink\"/\"TemplateDirectLink_envelopeId_fkey\"",
+      "child": "public.\"TemplateDirectLink\"",
+      "parent": "public.\"Envelope\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"User\"/\"User_avatarImageId_fkey\"",
+      "child": "public.\"User\"",
+      "parent": "public.\"AvatarImage\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"UserSecurityAuditLog\"/\"UserSecurityAuditLog_userId_fkey\"",
+      "child": "public.\"UserSecurityAuditLog\"",
+      "parent": "public.\"User\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"VerificationToken\"/\"VerificationToken_userId_fkey\"",
+      "child": "public.\"VerificationToken\"",
+      "parent": "public.\"User\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Webhook\"/\"Webhook_teamId_fkey\"",
+      "child": "public.\"Webhook\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Webhook\"/\"Webhook_userId_fkey\"",
+      "child": "public.\"Webhook\"",
+      "parent": "public.\"User\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"WebhookCall\"/\"WebhookCall_webhookId_fkey\"",
+      "child": "public.\"WebhookCall\"",
+      "parent": "public.\"Webhook\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     }
+    ],
+    "user_triggers": []
+   }
+  }
+ ]
+}

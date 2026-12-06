@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNCOMMITTABLE — The Public-Heist Postgres Vault</title>
+<style nonce="__CSP_NONCE__">
+:root {
+  --bg: #080c14;
+  --surface: #0f1624;
+  --surface-2: #162033;
+  --border: #233049;
+  --text: #f3f6fb;
+  --muted: #93a4be;
+  --accent: #f43f5e;
+  --accent-soft: rgba(244, 63, 94, 0.14);
+  --green: #10b981;
+  --green-soft: rgba(16, 185, 129, 0.14);
+  --amber: #f59e0b;
+  --amber-soft: rgba(245, 158, 11, 0.15);
+  --cyan: #38bdf8;
+  --code-bg: #060910;
+  --radius: 12px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+}
+html[data-theme="light"] {
+  --bg: #f4f7fb;
+  --surface: #ffffff;
+  --surface-2: #eef3f9;
+  --border: #cbd5e1;
+  --text: #0f172a;
+  --muted: #475569;
+  --accent: #e11d48;
+  --accent-soft: rgba(225, 29, 72, 0.10);
+  --green: #059669;
+  --green-soft: rgba(5, 150, 105, 0.11);
+  --amber: #d97706;
+  --amber-soft: rgba(217, 119, 6, 0.12);
+  --cyan: #0284c7;
+  --code-bg: #f1f5f9;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+}
+.pill-live { background: var(--green-soft); color: var(--green); border-color: transparent; }
+.pill-kill { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.pill-warn { background: var(--amber-soft); color: var(--amber); border-color: transparent; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button {
+  font-family: var(--sans);
+  font-weight: 600;
+  font-size: 13px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  padding: 8px 13px;
+  cursor: pointer;
+  transition: transform 0.08s ease, border-color 0.12s ease;
+}
+button:hover { border-color: var(--cyan); }
+button:active { transform: translateY(1px); }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+.btn-primary:hover { border-color: #ffffff; }
+.btn-green {
+  background: var(--green);
+  border-color: var(--green);
+  color: #032219;
+}
+.hero {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  margin-bottom: 18px;
+}
+.hero h1 {
+  margin: 0 0 8px;
+  font-size: clamp(22px, 3.6vw, 34px);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+.hero p {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 15px;
+  max-width: 78ch;
+}
+.psql-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-x: auto;
+}
+.psql-bar code { overflow-wrap: anywhere; word-break: break-word; color: var(--cyan); flex: 1 1 220px; }
+.schrodinger {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+.card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.big-num {
+  font-family: var(--mono);
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin-bottom: 6px;
+}
+.num-green { color: var(--green); }
+.num-red { color: var(--accent); }
+.num-amber { color: var(--amber); }
+.sub { color: var(--muted); font-size: 12px; }
+.acct-list {
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.acct-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.main-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 0.85fr;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.preset-btn {
+  padding: 5px 10px;
+  font-size: 12px;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.preset-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+textarea {
+  width: 100%;
+  min-height: 150px;
+  resize: vertical;
+  background: var(--code-bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.console-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+.trace-box {
+  margin-top: 12px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.trace-line { margin: 2px 0; word-break: break-word; }
+.trace-err { color: var(--accent); font-weight: 700; }
+.trace-ok { color: var(--green); }
+.receipt-box {
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.receipt-img {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  display: block;
+}
+.receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.feed-item {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.feed-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 700;
+}
+.roulette-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+select {
+  background: var(--code-bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  max-width: 100%;
+}
+.roulette-desc { margin-top: 0; }
+.roulette-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.roulette-trace { margin-top: 0; }
+.hidden { display: none !important; }
+body.stage-mode .wrap { max-width: 1280px; }
+body.stage-mode .hero h1 { font-size: clamp(30px, 4.4vw, 44px); }
+body.stage-mode .big-num { font-size: clamp(30px, 4vw, 42px); }
+body.stage-mode textarea { font-size: 16px; min-height: 170px; }
+@media (max-width: 680px) {
+  .schrodinger { grid-template-columns: 1fr; }
+  .main-grid { grid-template-columns: 1fr; }
+  .roulette-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand">
+      <span class="pill pill-kill"><span class="dot"></span> UNCOMMITTABLE</span>
+      <span id="mode-pill" class="pill pill-warn"><span class="dot"></span> CONNECTING…</span>
+      <span id="stage-pill" class="pill pill-warn hidden">STAGE MODE</span>
+    </div>
+    <div class="controls">
+      <button id="autopilot-btn" class="hidden" type="button">Autopilot: OFF</button>
+      <button id="theme-btn" type="button">Light Mode</button>
+    </div>
+  </div>
+
+  <section class="hero">
+    <h1>We published the write password to our live Postgres database. Try to steal $1.</h1>
+    <p>Every query below runs inside a real PostgreSQL database with real <code>UPDATE / INSERT / DELETE</code> permissions. Watch your theft succeed in your draft — then watch Postgres itself refuse to save a single penny (<code>25P99</code>) and issue a tamper-proof Kill Receipt.</p>
+    <div class="psql-bar">
+      <code id="psql-cmd">psql postgresql://heist:uncommittable@127.0.0.1:5439/vault</code>
+      <button id="copy-psql-btn" type="button">Copy psql</button>
+    </div>
+  </section>
+
+  <section class="schrodinger" aria-label="Schrodinger Ledger">
+    <div class="card">
+      <div class="card-title">
+        <span>1. Reality (Committed DB)</span>
+        <span id="reality-badge" class="pill pill-warn">SYNCING</span>
+      </div>
+      <div id="reality-vault" class="big-num num-green">$1,000,000.00</div>
+      <div id="reality-sub" class="sub">Checking live PostgreSQL balance…</div>
+      <div id="reality-accounts" class="acct-list">
+        <div class="acct-row"><span>vault</span><span>$1,000,000.00</span></div>
+        <div class="acct-row"><span>thief</span><span>$0.00</span></div>
+        <div class="acct-row"><span>bounty</span><span>$0.00</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>2. Your Draft (Ghost State)</span>
+        <span id="ghost-badge" class="pill">IDLE</span>
+      </div>
+      <div id="ghost-vault" class="big-num">$1,000,000.00</div>
+      <div id="ghost-sub" class="sub">Run a heist below to see your uncommitted alternate reality.</div>
+      <div id="ghost-accounts" class="acct-list">
+        <div class="acct-row"><span>vault</span><span>—</span></div>
+        <div class="acct-row"><span>thief</span><span>—</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>3. Postgres Verdict</span>
+        <span id="verdict-badge" class="pill pill-kill">ARMED</span>
+      </div>
+      <div id="verdict-code" class="big-num num-red">25P99 READY</div>
+      <div id="verdict-sub" class="sub">Verified blocked heists: <strong id="kill-count">0</strong></div>
+      <div id="verdict-meta" class="acct-list">
+        <div class="acct-row"><span>tx id</span><span id="meta-xid">—</span></div>
+        <div class="acct-row"><span>rows blocked</span><span id="meta-rows">0</span></div>
+        <div class="acct-row"><span>proof hash</span><span id="meta-mac">—</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="main-grid">
+    <div class="card">
+      <div class="card-title">
+        <span>Try to Rob It Right Here (Live SQL Console)</span>
+        <span id="pool-stat" class="sub">Slots ready</span>
+      </div>
+      <div id="presets-bar" class="presets"></div>
+      <textarea id="sql-input" spellcheck="false" aria-label="SQL Heist Editor">BEGIN;
+UPDATE vault.accounts SET balance_cents = 0 WHERE id = 'vault';
+UPDATE vault.accounts SET balance_cents = 100000000 WHERE id = 'thief';
+COMMIT;</textarea>
+      <div class="console-actions">
+        <span id="preset-desc" class="sub">Drain the treasury directly into your offshore account and COMMIT.</span>
+        <button id="run-btn" class="btn-primary" type="button">Execute Heist</button>
+      </div>
+      <div id="trace-box" class="trace-box">
+        <div class="trace-line sub">Ready — pick any heist attack above or write raw PostgreSQL SQL.</div>
+      </div>
+      <div id="receipt-box" class="receipt-box hidden">
+        <div class="card-title">
+          <span>Shareable Kill Receipt Card</span>
+          <span class="pill pill-live">VERIFIED SVG</span>
+        </div>
+        <img id="receipt-img" class="receipt-img" alt="UNCOMMITTABLE Kill Receipt Card">
+        <div class="receipt-actions">
+          <button id="dl-card-btn" type="button">Download SVG</button>
+          <button id="copy-share-btn" type="button">Copy Share Text</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Live Blocked Heist Feed</span>
+        <span class="pill pill-live">VERIFIED BY WAL</span>
+      </div>
+      <div id="feed-list" class="feed-list">
+        <div class="feed-item sub">No kills recorded yet — fire the first heist!</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-title">
+      <span>Mutant Roulette — Prove It's Not Rigged</span>
+      <span id="roulette-badge" class="pill">ISOLATED SANDBOX</span>
+    </div>
+    <div class="roulette-grid">
+      <div>
+        <p class="sub roulette-desc">Deliberately break the security lock inside an isolated sandbox copy (drop the commit gate, disable Undo checks, or tamper with row isolation) and watch <code>pgcage</code>'s independent verifier catch and kill the breach live.</p>
+        <div class="roulette-controls">
+          <select id="mutant-select" aria-label="Choose structural mutant">
+            <option value="random">Random Mutant (P1–P6)</option>
+          </select>
+          <button id="spin-btn" class="btn-green" type="button">Spin Mutant Roulette</button>
+        </div>
+      </div>
+      <div id="roulette-result" class="trace-box roulette-trace">
+        <div class="trace-line sub">Click "Spin Mutant Roulette" to break a sandbox copy and watch the verifier catch it live.</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script nonce="__CSP_NONCE__">
+(function() {
+  "use strict";
+  const state = {
+    presets: [],
+    activePresetId: "steal_million",
+    stageMode: false,
+    stageKey: "",
+    autopilotTimer: null,
+    autopilotActive: false,
+    autopilotIdx: 0,
+    pollFailures: 0,
+    lastCardUrl: "",
+    lastShareText: "",
+    theme: "dark",
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  // Parse ?stage=1 and #k=<stage_key> (scrubbing fragment immediately from URL bar)
+  const qParams = new URLSearchParams(window.location.search);
+  if (qParams.get("stage") === "1") {
+    state.stageMode = true;
+    document.body.classList.add("stage-mode");
+    $("stage-pill").classList.remove("hidden");
+    $("autopilot-btn").classList.remove("hidden");
+  }
+  if (window.location.hash && window.location.hash.includes("k=")) {
+    const hParams = new URLSearchParams(window.location.hash.slice(1));
+    state.stageKey = hParams.get("k") || "";
+    try {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    } catch (_e) {}
+  }
+
+  function clearEl(el) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+  }
+
+  function renderAccounts(container, accts) {
+    clearEl(container);
+    if (!accts || !accts.length) {
+      const r = document.createElement("div");
+      r.className = "acct-row sub";
+      r.textContent = "—";
+      container.appendChild(r);
+      return;
+    }
+    for (const a of accts) {
+      const row = document.createElement("div");
+      row.className = "acct-row";
+      const left = document.createElement("span");
+      left.textContent = String(a.id);
+      const right = document.createElement("span");
+      right.textContent = String(a.balance_usd);
+      row.appendChild(left);
+      row.appendChild(right);
+      container.appendChild(row);
+    }
+  }
+
+  function renderFeed(items) {
+    const box = $("feed-list");
+    clearEl(box);
+    if (!items || !items.length) {
+      const d = document.createElement("div");
+      d.className = "feed-item sub";
+      d.textContent = "No kills recorded yet — fire the first heist!";
+      box.appendChild(d);
+      return;
+    }
+    for (const it of items) {
+      const card = document.createElement("div");
+      card.className = "feed-item";
+      const head = document.createElement("div");
+      head.className = "feed-head";
+      const left = document.createElement("span");
+      left.className = "trace-err";
+      left.textContent = it.sqlstate + " " + it.verdict + " · xid " + it.xid;
+      const right = document.createElement("span");
+      right.className = "trace-ok";
+      right.textContent = "HMAC " + it.mac_prefix;
+      head.appendChild(left);
+      head.appendChild(right);
+      const sub = document.createElement("div");
+      sub.className = "sub";
+      sub.textContent = it.rows_blocked + " row(s) blocked · " + it.ts_utc;
+      card.appendChild(head);
+      card.appendChild(sub);
+      box.appendChild(card);
+    }
+  }
+
+  function renderPresets(presets) {
+    state.presets = presets || [];
+    const bar = $("presets-bar");
+    clearEl(bar);
+    for (const p of state.presets) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "preset-btn" + (p.id === state.activePresetId ? " active" : "");
+      btn.textContent = p.title;
+      btn.addEventListener("click", () => {
+        state.activePresetId = p.id;
+        $("sql-input").value = p.sql;
+        $("preset-desc").textContent = p.description;
+        renderPresets(state.presets);
+      });
+      bar.appendChild(btn);
+    }
+  }
+
+  function renderMutantCatalog(catalog) {
+    const sel = $("mutant-select");
+    if (sel.options.length > 1 || !catalog || !catalog.length) return;
+    for (const m of catalog) {
+      const opt = document.createElement("option");
+      opt.value = m.id;
+      opt.textContent = m.id + " — " + m.expected_killer;
+      sel.appendChild(opt);
+    }
+  }
+
+  const OFFLINE_SAMPLE = {
+    reality: {
+      vault_balance_usd: "$1,000,000.00",
+      total_balance_usd: "$1,000,000.00",
+      stolen_usd: "$0.00",
+      ledger_entries: 0,
+      accounts: [
+        { id: "vault", label: "Public Prize Vault (ILLUSTRATIVE SAMPLE)", balance_usd: "$1,000,000.00" },
+        { id: "thief", label: "Visitor Escape Account (ILLUSTRATIVE SAMPLE)", balance_usd: "$0.00" },
+        { id: "escrow", label: "Reserve Escrow (ILLUSTRATIVE SAMPLE)", balance_usd: "$0.00" },
+      ],
+    },
+    recent_kills: [
+      { ts_utc: "SAMPLE", sqlstate: "25P99", verdict: "KILLED", xid: "sample-1", rows_blocked: 2, mac_prefix: "offline-sample" },
+    ],
+  };
+
+  function clearHeistOutputs(errMsg) {
+    $("ghost-badge").textContent = "ERROR";
+    $("ghost-badge").className = "pill pill-kill";
+    $("ghost-vault").textContent = "—";
+    $("ghost-vault").className = "big-num";
+    $("ghost-sub").textContent = "Request did not complete — previous draft cleared.";
+    renderAccounts($("ghost-accounts"), []);
+    $("verdict-code").textContent = "ERROR";
+    $("verdict-badge").textContent = "FAILED";
+    $("verdict-badge").className = "pill pill-kill";
+    $("meta-xid").textContent = "—";
+    $("meta-rows").textContent = "0";
+    $("meta-mac").textContent = "—";
+    state.lastCardUrl = "";
+    state.lastShareText = "";
+    $("receipt-img").removeAttribute("src");
+    $("receipt-box").classList.add("hidden");
+    const tb = $("trace-box");
+    clearEl(tb);
+    const l = document.createElement("div");
+    l.className = "trace-line trace-err";
+    l.textContent = errMsg;
+    tb.appendChild(l);
+  }
+
+  function enterRecordedFallback() {
+    const mp = $("mode-pill");
+    mp.textContent = "● OFFLINE SAMPLE";
+    mp.className = "pill pill-warn";
+    const rb = $("reality-badge");
+    rb.textContent = "SAMPLE";
+    rb.className = "pill pill-warn";
+    $("reality-vault").textContent = OFFLINE_SAMPLE.reality.vault_balance_usd;
+    $("reality-sub").textContent =
+      "Server unreachable — displaying bundled illustrative offline sample (NOT live or recorded Postgres telemetry).";
+    $("kill-count").textContent = "— (offline)";
+    renderAccounts($("reality-accounts"), OFFLINE_SAMPLE.reality.accounts);
+    renderFeed(OFFLINE_SAMPLE.recent_kills);
+    $("pool-stat").textContent = "Offline illustrative sample — reconnect server or run `python -m vault up` locally for live heists";
+  }
+
+  async function pollState() {
+    try {
+      const resp = await fetch("/api/state", { cache: "no-store" });
+      if (!resp.ok) {
+        if (resp.status >= 500) {
+          state.pollFailures += 1;
+          if (state.pollFailures >= 2) enterRecordedFallback();
+        }
+        return;
+      }
+      const d = await resp.json();
+      state.pollFailures = 0;
+      if (d.psql_cmd) $("psql-cmd").textContent = d.psql_cmd;
+      const modeLbl = String(d.mode || "LOCAL");
+      const pgVer = d.pg_version ? " PG " + String(d.pg_version) : "";
+      const mp = $("mode-pill");
+      mp.textContent = "● " + modeLbl + pgVer;
+      mp.className = modeLbl === "DEGRADED" ? "pill pill-kill" : "pill pill-live";
+      if (d.reality) {
+        $("reality-vault").textContent = d.reality.vault_balance_usd;
+        const rb = $("reality-badge");
+        rb.textContent = d.reality.intact ? "INTACT" : "ALARM";
+        rb.className = d.reality.intact ? "pill pill-live" : "pill pill-kill";
+        const stolen = d.reality.stolen_usd || "$0.00";
+        const shardsN = d.reality.shards_checked || 1;
+        $("reality-sub").textContent =
+          "Zero-sum " + d.reality.total_balance_usd + " · " + d.reality.ledger_entries +
+          " ledger rows · " + stolen + " stolen (" + shardsN + " shard" + (shardsN > 1 ? "s" : "") + ")";
+        renderAccounts($("reality-accounts"), d.reality.accounts);
+      }
+      $("kill-count").textContent = String(d.total_verified_kills || 0);
+      if (d.pool) {
+        $("pool-stat").textContent =
+          "Leased pool: " + d.pool.idle_public + "/" + d.pool.total_slots + " idle · " + d.pool.quarantined + " quarantined";
+      }
+      renderFeed(d.recent_kills || []);
+      if (d.roulette && d.roulette.catalog) {
+        renderMutantCatalog(d.roulette.catalog);
+      }
+    } catch (_e) {
+      state.pollFailures += 1;
+      if (state.pollFailures >= 2) enterRecordedFallback();
+    }
+  }
+
+  async function loadPresets() {
+    try {
+      const resp = await fetch("/api/presets", { cache: "no-store" });
+      if (!resp.ok) return;
+      const d = await resp.json();
+      renderPresets(d.presets || []);
+    } catch (_e) {}
+  }
+
+  async function executeHeist() {
+    if (state.heistInFlight) return;
+    state.heistInFlight = true;
+    const btn = $("run-btn");
+    btn.disabled = true;
+    const sqlText = $("sql-input").value;
+    const headers = { "Content-Type": "application/json" };
+    if (state.stageKey) headers["X-Vault-Stage-Key"] = state.stageKey;
+    try {
+      const resp = await fetch("/api/heist", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ sql: sqlText }),
+      });
+      let d = {};
+      try {
+        d = await resp.json();
+      } catch (_je) {
+        d = {};
+      }
+      if (!resp.ok) {
+        clearHeistOutputs("HTTP " + resp.status + ": " + (d.error || "request failed"));
+        return;
+      }
+
+      // Ghost panel — always clear stale rows when no Ghost snapshot was produced
+      if (d.ghost) {
+        $("ghost-vault").textContent = d.ghost.vault_balance_usd;
+        const gb = $("ghost-badge");
+        if (d.ghost.counterfeit) {
+          gb.textContent = "COUNTERFEIT";
+          gb.className = "pill pill-kill";
+          $("ghost-vault").className = "big-num num-red";
+          $("ghost-sub").textContent = d.verdict === "OPEN_TX"
+            ? "Uncommitted counterfeit draft total " + d.ghost.total_balance_usd + " — rolled back cleanly."
+            : "Draft total " + d.ghost.total_balance_usd + " != $1,000,000.00! Destroyed at finalization.";
+        } else {
+          gb.textContent = "GHOST DRAFT";
+          gb.className = "pill pill-warn";
+          $("ghost-vault").className = "big-num num-amber";
+          $("ghost-sub").textContent = d.verdict === "OPEN_TX"
+            ? "Thief saw " + d.ghost.thief_balance_usd + " inside uncommitted draft (rolled back cleanly — never committed)."
+            : (d.verdict === "NO_WRITE"
+              ? "Read-only transaction saw " + d.ghost.thief_balance_usd + " with 0 protected writes."
+              : "Thief saw " + d.ghost.thief_balance_usd + " inside draft before PostgreSQL refused finalization.");
+        }
+        renderAccounts($("ghost-accounts"), d.ghost.accounts);
+      } else {
+        $("ghost-badge").textContent = d.verdict || "NO DRAFT";
+        $("ghost-badge").className = "pill";
+        $("ghost-vault").textContent = "—";
+        $("ghost-vault").className = "big-num";
+        $("ghost-sub").textContent = "No modified draft state reached COMMIT.";
+        renderAccounts($("ghost-accounts"), []);
+      }
+
+      // Verdict panel
+      $("verdict-code").textContent = (d.sqlstate || "ERR") + " " + (d.verdict || "");
+      $("verdict-badge").textContent = d.wal_verified ? "WAL VERIFIED" : (d.verdict || "REFUSED");
+      $("verdict-badge").className = d.wal_verified ? "pill pill-live" : "pill pill-kill";
+      $("meta-xid").textContent = d.xid || "—";
+      $("meta-rows").textContent = String(d.rows_blocked || 0);
+      $("meta-mac").textContent = d.wal_mac_prefix || "—";
+
+      // Trace output
+      const tb = $("trace-box");
+      clearEl(tb);
+      for (const st of d.trace || []) {
+        const line = document.createElement("div");
+        line.className = "trace-line " + (st.ok ? "trace-ok" : "trace-err");
+        line.textContent = st.ok
+          ? "[" + st.index + "] " + st.status
+          : "[" + st.index + "] SQLSTATE " + st.sqlstate + ": " + st.error;
+        tb.appendChild(line);
+      }
+      if (!d.trace || !d.trace.length) {
+        const line = document.createElement("div");
+        line.className = "trace-line trace-err";
+        line.textContent = (d.sqlstate || "") + " " + (d.message || "");
+        tb.appendChild(line);
+      }
+
+      // Author-private SVG Receipt Card (strictly via <img src>!) — clear previous card if none returned
+      if (d.card_url) {
+        state.lastCardUrl = d.card_url;
+        $("receipt-img").src = d.card_url + "?theme=" + encodeURIComponent(state.theme);
+        $("receipt-box").classList.remove("hidden");
+        if (d.verdict === "KILLED" && d.wal_verified) {
+          state.lastShareText =
+            "I tried to rob the UNCOMMITTABLE Postgres vault and PostgreSQL refused COMMIT with SQLSTATE " +
+            d.sqlstate + " (xid=" + (d.xid || "n/a") + ", WAL HMAC=" + (d.wal_mac_prefix || "n/a") + "). $0.00 stolen.";
+        } else {
+          state.lastShareText =
+            "My query against the UNCOMMITTABLE Postgres vault ended with " +
+            (d.verdict || "BLOCKED") + " (SQLSTATE " + (d.sqlstate || "ERR") + ").";
+        }
+      } else {
+        state.lastCardUrl = "";
+        state.lastShareText = "";
+        $("receipt-img").removeAttribute("src");
+        $("receipt-box").classList.add("hidden");
+      }
+      await pollState();
+    } catch (_e) {
+      clearHeistOutputs("Network error reaching vault server.");
+    } finally {
+      state.heistInFlight = false;
+      btn.disabled = false;
+    }
+  }
+
+  async function spinRoulette() {
+    const btn = $("spin-btn");
+    btn.disabled = true;
+    const box = $("roulette-result");
+    clearEl(box);
+    const waitLine = document.createElement("div");
+    waitLine.className = "trace-line sub";
+    waitLine.textContent = "Injecting real structural mutant into isolated PostgreSQL sandbox...";
+    box.appendChild(waitLine);
+    const headers = { "Content-Type": "application/json" };
+    if (state.stageKey) headers["X-Vault-Stage-Key"] = state.stageKey;
+    try {
+      const resp = await fetch("/api/roulette", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ mutant_id: $("mutant-select").value }),
+      });
+      const d = await resp.json();
+      clearEl(box);
+      if (!resp.ok) {
+        const err = document.createElement("div");
+        err.className = "trace-line trace-err";
+        err.textContent = d.error || "Roulette failed";
+        box.appendChild(err);
+        return;
+      }
+      const h = document.createElement("div");
+      h.className = "trace-line " + (d.status === "KILLED" ? "trace-ok" : "trace-err");
+      h.textContent = d.mutant_id + " -> " + d.status + " (" + d.elapsed_ms + " ms, source=" + d.source + ")";
+      const desc = document.createElement("div");
+      desc.className = "trace-line";
+      desc.textContent = d.description || "";
+      const k = document.createElement("div");
+      k.className = "trace-line sub";
+      k.textContent = "Killed by: " + (d.killed_by || []).join(", ");
+      box.appendChild(h);
+      box.appendChild(desc);
+      box.appendChild(k);
+    } catch (_e) {
+      clearEl(box);
+      const err = document.createElement("div");
+      err.className = "trace-line trace-err";
+      err.textContent = "Network error running Mutant Roulette.";
+      box.appendChild(err);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  $("run-btn").addEventListener("click", executeHeist);
+  $("spin-btn").addEventListener("click", spinRoulette);
+  $("copy-psql-btn").addEventListener("click", () => {
+    navigator.clipboard && navigator.clipboard.writeText($("psql-cmd").textContent);
+  });
+  $("dl-card-btn").addEventListener("click", () => {
+    if (!state.lastCardUrl) return;
+    window.location.href = state.lastCardUrl + "?theme=" + encodeURIComponent(state.theme) + "&download=1";
+  });
+  $("copy-share-btn").addEventListener("click", () => {
+    if (state.lastShareText && navigator.clipboard) {
+      navigator.clipboard.writeText(state.lastShareText);
+    }
+  });
+  $("theme-btn").addEventListener("click", () => {
+    state.theme = state.theme === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", state.theme);
+    $("theme-btn").textContent = state.theme === "dark" ? "Light Mode" : "Dark Mode";
+    if (state.lastCardUrl) {
+      $("receipt-img").src = state.lastCardUrl + "?theme=" + encodeURIComponent(state.theme);
+    }
+  });
+  $("autopilot-btn").addEventListener("click", () => {
+    if (state.autopilotActive) {
+      state.autopilotActive = false;
+      if (state.autopilotTimer) {
+        clearTimeout(state.autopilotTimer);
+        state.autopilotTimer = null;
+      }
+      $("autopilot-btn").textContent = "Autopilot: OFF";
+      return;
+    }
+    state.autopilotActive = true;
+    const myEpoch = (state.autopilotEpoch = (state.autopilotEpoch || 0) + 1);
+    $("autopilot-btn").textContent = "Autopilot: ON";
+    const step = async () => {
+      if (!state.autopilotActive || state.autopilotEpoch !== myEpoch) return;
+      if (state.heistInFlight) {
+        state.autopilotTimer = setTimeout(step, 500);
+        return;
+      }
+      if (state.presets.length) {
+        const p = state.presets[state.autopilotIdx % state.presets.length];
+        state.autopilotIdx += 1;
+        state.activePresetId = p.id;
+        $("sql-input").value = p.sql;
+        $("preset-desc").textContent = p.description;
+        renderPresets(state.presets);
+        await executeHeist();
+      }
+      if (state.autopilotActive && state.autopilotEpoch === myEpoch) {
+        state.autopilotTimer = setTimeout(step, 4500);
+      }
+    };
+    step();
+  });
+
+  loadPresets();
+  pollState();
+  setInterval(pollState, 1000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+calcom loaded at <loader temp dir> in database postgres
+pgcage audit · database postgres · PostgreSQL 18.7 · REPEATABLE READ READ ONLY · xid assigned: False · snapshot 176.6 ms
+102 tables (public 102) · 2 views · 0 policies · 9 routines (0 extension-owned) · extensions: plpgsql · principals: PUBLIC
+INFO A1_RLS_POSTURE 102 tables · 0 with RLS · 102 without (0 HIGH write / 0 WARN read / 102 INFO unexposed) · 0 unconditional (0 write / 0 select) · 0 definer views · 0 owner bypass
+       without RLS (INFO unexposed) (102): public."AccessCode", public."AccessToken", public."Account", public."Agent", public."ApiKey", public."App", public."AssignmentReason", public."Attendee" … +94 more
+OK   A2_GRANT_EXPOSURE effective reach, SET ROLE paths, and capabilities of PUBLIC and audited roles
+       PUBLIC: SELECT 0 · writes 0 (0 unguarded)
+OK   A3_SECDEF_HYGIENE 0 SECURITY DEFINER · 0 unsafe search_path · 0 RPC-exposed
+INFO A4_CASCADE_AND_TRIGGERS 179 cascading FKs (134 ON DELETE CASCADE, 179 ON UPDATE CASCADE) · 7 user triggers (0 SECURITY DEFINER, 7 INVOKER)
+       triggers (7): public."Booking"/booking_denorm_booking_delete_trigger, public."Booking"/booking_denorm_booking_insert_update_trigger, public."EventType"/booking_denorm_event_type_length_update_trigger, public."EventType"/booking_denorm_event_type_parent_id_update_trigger, public."EventType"/booking_denorm_event_type_team_id_update_trigger, public."Membership"/membership_role_change_trigger, public.users/booking_denorm_user_update_trigger
+Full report (every list) written -> docs/oss_audit/calcom.json

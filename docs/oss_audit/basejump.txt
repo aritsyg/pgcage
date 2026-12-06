@@ -1,0 +1,16 @@
+basejump loaded at <loader temp dir> in database postgres
+pgcage audit · database postgres · PostgreSQL 18.7 · REPEATABLE READ READ ONLY · xid assigned: False · snapshot 71.2 ms
+7 tables (auth 1, basejump 6) · 0 views · 13 policies · 78 routines (47 extension-owned) · extensions: pgcrypto, plpgsql, uuid-ossp · principals: PUBLIC, anon, authenticated
+WARN A1_RLS_POSTURE 7 tables · 6 with RLS · 1 without (0 HIGH write / 0 WARN read / 1 INFO unexposed) · 1 unconditional (0 write / 1 select) · 0 definer views · 0 owner bypass
+       without RLS (INFO unexposed) (1): auth.users
+       unconditional (1): basejump.config/"Basejump settings can be read by authenticated users" [select r USING (true)] for authenticated
+WARN A2_GRANT_EXPOSURE effective reach, SET ROLE paths, and capabilities of PUBLIC and audited roles
+       PUBLIC: SELECT 0 · writes 0 (0 unguarded)
+       anon: SELECT 0 · writes 0 (0 unguarded) · 11 default ACLs (4 table writes)
+       authenticated: SELECT 6 · writes 3 (0 unguarded) · 11 default ACLs (4 table writes)
+WARN A3_SECDEF_HYGIENE 9 SECURITY DEFINER · 9 unsafe search_path · 7 RPC-exposed
+       unsafe (9): basejump.add_current_user_to_new_account() [missing trailing pg_temp], basejump.get_accounts_with_role(basejump.account_role) [missing trailing pg_temp], basejump.has_role_on_account(uuid,basejump.account_role) [missing trailing pg_temp], basejump.run_new_user_setup() [missing trailing pg_temp], public.accept_invitation(text) [missing trailing pg_temp], public.get_account_billing_status(uuid) [missing trailing pg_temp], public.get_account_members(uuid,integer,integer) [missing trailing pg_temp], public.lookup_invitation(text) [missing trailing pg_temp] … +1 more
+       RPC-exposed (7): basejump.get_accounts_with_role(basejump.account_role) (authenticated), basejump.has_role_on_account(uuid,basejump.account_role) (authenticated), public.accept_invitation(text) (authenticated), public.get_account_billing_status(uuid) (authenticated), public.get_account_members(uuid,integer,integer) (authenticated), public.lookup_invitation(text) (authenticated), public.update_account_user_role(uuid,uuid,basejump.account_role,boolean) (authenticated)
+INFO A4_CASCADE_AND_TRIGGERS 6 cascading FKs (6 ON DELETE CASCADE, 0 ON UPDATE CASCADE) · 8 user triggers (2 SECURITY DEFINER, 6 INVOKER)
+       triggers (8): auth.users/on_auth_user_created [SECDEF], basejump.accounts/basejump_add_current_user_to_new_account [SECDEF], basejump.accounts/basejump_protect_account_fields, basejump.accounts/basejump_set_accounts_timestamp, basejump.accounts/basejump_set_accounts_user_tracking, basejump.accounts/basejump_slugify_account_slug, basejump.invitations/basejump_set_invitations_timestamp, basejump.invitations/basejump_trigger_set_invitation_details
+Full report (every list) written -> docs/oss_audit/basejump.json

@@ -1,0 +1,84 @@
+[build-system]
+# PEP 639 `license = "<SPDX expression>"` needs hatchling 1.27 or newer.
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pgcage"
+# Single source of truth: `__version__` in src/pgcage/__init__.py (see [tool.hatch.version]).
+dynamic = ["version"]
+description = "Postgres-native gate for AI agent actions: declarative policy compiler, per-binding reader isolation, execution-anchored budget pools, atomic projections, forward-only migrations, and read-only CI verification"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+keywords = ["postgresql", "ai-agents", "authorization", "row-level-security", "mcp"]
+classifiers = [
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "Operating System :: POSIX",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Database",
+    "Topic :: Security",
+    "Typing :: Typed",
+]
+dependencies = [
+    "psycopg[binary]>=3.2.0",
+    "rich>=13.7.0",
+]
+
+# `pip install -e ".[dev]"` keeps working. `uv sync` uses [dependency-groups] below instead, so a
+# plain `uv sync` no longer uninstalls pytest. Keep the two lists identical.
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff==0.17.6",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+    "ruff==0.17.6",
+]
+
+[project.scripts]
+pgcage = "pgcage.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/aritsyg/pgcage"
+Repository = "https://github.com/aritsyg/pgcage"
+Issues = "https://github.com/aritsyg/pgcage/issues"
+Security = "https://github.com/aritsyg/pgcage/blob/main/SECURITY.md"
+
+[tool.hatch.version]
+path = "src/pgcage/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pgcage"]
+
+# The sdist is source, tests, docs and examples. Generated evidence, internal audit notes and
+# one-off receipts stay in the repository only.
+[tool.hatch.build.targets.sdist]
+exclude = [
+    "/showcase",
+    "/.github",
+    "/.forgejo",
+]
+
+[tool.pytest.ini_options]
+markers = [
+    "needs_pg: test requires a local PostgreSQL 16+ installation (initdb/pg_ctl/postgres)",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 140
+
+[tool.ruff.lint]
+# The gate every file must pass today: syntax errors, broken comparisons, misplaced statements and
+# undefined names. CI additionally runs `--select F,B` on the modules that are already clean; widen
+# this list as the remaining unused-import and bugbear findings elsewhere are cleared.
+select = ["E9", "F63", "F7", "F82"]

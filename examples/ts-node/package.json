@@ -1,0 +1,22 @@
+{
+  "name": "pgcage-ts-example",
+  "version": "0.7.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.0.2"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit --strict",
+    "build": "tsc --project tsconfig.json",
+    "conformance": "node dist/conformance_runner.js"
+  }
+}

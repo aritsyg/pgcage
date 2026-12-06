@@ -1,0 +1,995 @@
+{
+ "meta": {
+  "server_version": "18.7",
+  "database": "postgres",
+  "reader": "postgres",
+  "transaction": "REPEATABLE READ READ ONLY",
+  "xid_assigned": false,
+  "snapshot_ms": 105.4,
+  "mode": "audit",
+  "audited_principals": [
+   "PUBLIC",
+   "anon",
+   "authenticated"
+  ],
+  "missing_roles": [],
+  "schemas": "all user schemas",
+  "include_extensions": false,
+  "total_ms": 111.31
+ },
+ "warnings": [],
+ "inventory": {
+  "relations": 6,
+  "tables": 6,
+  "tables_by_schema": {
+   "auth": 1,
+   "public": 5
+  },
+  "views": 0,
+  "policies": 5,
+  "routines": 2,
+  "extension_owned_routines": 0,
+  "extensions": [
+   "plpgsql"
+  ],
+  "schemas": {
+   "auth": {
+    "owner": "postgres",
+    "acl": [
+     "anon:USAGE by postgres",
+     "authenticated:USAGE by postgres",
+     "postgres:CREATE by postgres",
+     "postgres:USAGE by postgres",
+     "service_role:USAGE by postgres"
+    ],
+    "extension": null
+   },
+   "public": {
+    "owner": "pg_database_owner",
+    "acl": [
+     "PUBLIC:USAGE by pg_database_owner",
+     "anon:USAGE by pg_database_owner",
+     "authenticated:USAGE by pg_database_owner",
+     "pg_database_owner:CREATE by pg_database_owner",
+     "pg_database_owner:USAGE by pg_database_owner",
+     "service_role:USAGE by pg_database_owner"
+    ],
+    "extension": null
+   }
+  },
+  "trusted_schemas": [
+   "auth",
+   "information_schema",
+   "pg_catalog",
+   "public"
+  ],
+  "user_casts": []
+ },
+ "rules": [
+  {
+   "code": "A1_RLS_POSTURE",
+   "title": "Row-level security posture",
+   "status": "WARN",
+   "summary": {
+    "tables": 6,
+    "rls_enabled": 5,
+    "without_rls": 1,
+    "without_rls_high_write": 0,
+    "without_rls_warn_read_or_default": 0,
+    "without_rls_info_unexposed": 1,
+    "rls_enabled_zero_policies": 1,
+    "unconditional_policies": 2,
+    "unconditional_write_policies": 0,
+    "unconditional_select_policies": 2,
+    "table_owner_rls_bypass": 0,
+    "security_definer_views_bypassing_rls": 0,
+    "policies": 5
+   },
+   "findings": {
+    "tables_without_rls": [
+     "auth.users"
+    ],
+    "tables_without_rls_high": [],
+    "tables_without_rls_warn": [],
+    "tables_without_rls_info": [
+     "auth.users"
+    ],
+    "rls_enabled_zero_policies": [
+     "public.customers"
+    ],
+    "unconditional_policies": [
+     {
+      "policy": "public.prices/\"Allow public read-only access.\"",
+      "relation": "public.prices",
+      "name": "Allow public read-only access.",
+      "cmd": "r",
+      "access_kind": "select",
+      "roles": [
+       "PUBLIC"
+      ],
+      "applies_to": [
+       "PUBLIC",
+       "anon",
+       "authenticated"
+      ],
+      "with_schema_usage": [
+       "PUBLIC",
+       "anon",
+       "authenticated"
+      ],
+      "permissive": true,
+      "clauses": [
+       "USING (true)"
+      ]
+     },
+     {
+      "policy": "public.products/\"Allow public read-only access.\"",
+      "relation": "public.products",
+      "name": "Allow public read-only access.",
+      "cmd": "r",
+      "access_kind": "select",
+      "roles": [
+       "PUBLIC"
+      ],
+      "applies_to": [
+       "PUBLIC",
+       "anon",
+       "authenticated"
+      ],
+      "with_schema_usage": [
+       "PUBLIC",
+       "anon",
+       "authenticated"
+      ],
+      "permissive": true,
+      "clauses": [
+       "USING (true)"
+      ]
+     }
+    ],
+    "unconditional_write_policies": [],
+    "unconditional_select_policies": [
+     {
+      "policy": "public.prices/\"Allow public read-only access.\"",
+      "relation": "public.prices",
+      "name": "Allow public read-only access.",
+      "cmd": "r",
+      "access_kind": "select",
+      "roles": [
+       "PUBLIC"
+      ],
+      "applies_to": [
+       "PUBLIC",
+       "anon",
+       "authenticated"
+      ],
+      "with_schema_usage": [
+       "PUBLIC",
+       "anon",
+       "authenticated"
+      ],
+      "permissive": true,
+      "clauses": [
+       "USING (true)"
+      ]
+     },
+     {
+      "policy": "public.products/\"Allow public read-only access.\"",
+      "relation": "public.products",
+      "name": "Allow public read-only access.",
+      "cmd": "r",
+      "access_kind": "select",
+      "roles": [
+       "PUBLIC"
+      ],
+      "applies_to": [
+       "PUBLIC",
+       "anon",
+       "authenticated"
+      ],
+      "with_schema_usage": [
+       "PUBLIC",
+       "anon",
+       "authenticated"
+      ],
+      "permissive": true,
+      "clauses": [
+       "USING (true)"
+      ]
+     }
+    ],
+    "table_owner_rls_bypass": [],
+    "security_definer_views_bypassing_rls": []
+   }
+  },
+  {
+   "code": "A2_GRANT_EXPOSURE",
+   "title": "Grant exposure per principal (PUBLIC + audited roles)",
+   "status": "WARN",
+   "summary": {
+    "PUBLIC": {
+     "select": 0,
+     "write_tables": 0,
+     "unguarded_writes": 0,
+     "rls_bypass_tables": 0,
+     "elevated_capability_tables": 0,
+     "schema_create": 0,
+     "default_acls": 0,
+     "privileged_attributes": [],
+     "set_role_escalations": 0
+    },
+    "anon": {
+     "select": 5,
+     "write_tables": 5,
+     "unguarded_writes": 5,
+     "rls_bypass_tables": 5,
+     "elevated_capability_tables": 5,
+     "schema_create": 0,
+     "default_acls": 12,
+     "privileged_attributes": [],
+     "set_role_escalations": 0
+    },
+    "authenticated": {
+     "select": 5,
+     "write_tables": 5,
+     "unguarded_writes": 5,
+     "rls_bypass_tables": 5,
+     "elevated_capability_tables": 5,
+     "schema_create": 0,
+     "default_acls": 12,
+     "privileged_attributes": [],
+     "set_role_escalations": 0
+    }
+   },
+   "findings": {
+    "PUBLIC": {
+     "reach": {
+      "SELECT": 0,
+      "INSERT": 0,
+      "UPDATE": 0,
+      "DELETE": 0,
+      "TRUNCATE": 0,
+      "REFERENCES": 0,
+      "TRIGGER": 0,
+      "MAINTAIN": 0
+     },
+     "sequence_usage_or_update": [],
+     "rls_bypassing_privileges": [],
+     "elevated_table_capabilities": [],
+     "direct_writes": [],
+     "unguarded_writes": [],
+     "schema_create": [],
+     "default_acls": [],
+     "default_acl_table_writes": [],
+     "privileged_attributes": {},
+     "set_role_reachable": [],
+     "set_role_escalations": []
+    },
+    "anon": {
+     "reach": {
+      "SELECT": 5,
+      "INSERT": 5,
+      "UPDATE": 5,
+      "DELETE": 5,
+      "TRUNCATE": 5,
+      "REFERENCES": 5,
+      "TRIGGER": 5,
+      "MAINTAIN": 5
+     },
+     "sequence_usage_or_update": [],
+     "rls_bypassing_privileges": [
+      {
+       "relation": "public.customers",
+       "privileges": [
+        "TRUNCATE"
+       ],
+       "has_schema_usage": true
+      },
+      {
+       "relation": "public.prices",
+       "privileges": [
+        "TRUNCATE"
+       ],
+       "has_schema_usage": true
+      },
+      {
+       "relation": "public.products",
+       "privileges": [
+        "TRUNCATE"
+       ],
+       "has_schema_usage": true
+      },
+      {
+       "relation": "public.subscriptions",
+       "privileges": [
+        "TRUNCATE"
+       ],
+       "has_schema_usage": true
+      },
+      {
+       "relation": "public.users",
+       "privileges": [
+        "TRUNCATE"
+       ],
+       "has_schema_usage": true
+      }
+     ],
+     "elevated_table_capabilities": [
+      {
+       "relation": "public.customers",
+       "privileges": [
+        "MAINTAIN",
+        "TRIGGER"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "note": "non-row-filter capability (TRIGGER creates triggers; MAINTAIN runs maintenance)"
+      },
+      {
+       "relation": "public.prices",
+       "privileges": [
+        "MAINTAIN",
+        "TRIGGER"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "note": "non-row-filter capability (TRIGGER creates triggers; MAINTAIN runs maintenance)"
+      },
+      {
+       "relation": "public.products",
+       "privileges": [
+        "MAINTAIN",
+        "TRIGGER"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "note": "non-row-filter capability (TRIGGER creates triggers; MAINTAIN runs maintenance)"
+      },
+      {
+       "relation": "public.subscriptions",
+       "privileges": [
+        "MAINTAIN",
+        "TRIGGER"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "note": "non-row-filter capability (TRIGGER creates triggers; MAINTAIN runs maintenance)"
+      },
+      {
+       "relation": "public.users",
+       "privileges": [
+        "MAINTAIN",
+        "TRIGGER"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "note": "non-row-filter capability (TRIGGER creates triggers; MAINTAIN runs maintenance)"
+      }
+     ],
+     "direct_writes": [
+      {
+       "relation": "public.customers",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      },
+      {
+       "relation": "public.prices",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      },
+      {
+       "relation": "public.products",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      },
+      {
+       "relation": "public.subscriptions",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      },
+      {
+       "relation": "public.users",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      }
+     ],
+     "unguarded_writes": [
+      {
+       "relation": "public.customers",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      },
+      {
+       "relation": "public.prices",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      },
+      {
+       "relation": "public.products",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      },
+      {
+       "relation": "public.subscriptions",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      },
+      {
+       "relation": "public.users",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      }
+     ],
+     "schema_create": [],
+     "default_acls": [
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "S",
+       "privilege": "SELECT"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "S",
+       "privilege": "UPDATE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "S",
+       "privilege": "USAGE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "f",
+       "privilege": "EXECUTE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "DELETE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "INSERT"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "MAINTAIN"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "REFERENCES"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "SELECT"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "TRIGGER"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "TRUNCATE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "UPDATE"
+      }
+     ],
+     "default_acl_table_writes": [
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "DELETE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "INSERT"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "TRUNCATE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "UPDATE"
+      }
+     ],
+     "privileged_attributes": {},
+     "set_role_reachable": [],
+     "set_role_escalations": []
+    },
+    "authenticated": {
+     "reach": {
+      "SELECT": 5,
+      "INSERT": 5,
+      "UPDATE": 5,
+      "DELETE": 5,
+      "TRUNCATE": 5,
+      "REFERENCES": 5,
+      "TRIGGER": 5,
+      "MAINTAIN": 5
+     },
+     "sequence_usage_or_update": [],
+     "rls_bypassing_privileges": [
+      {
+       "relation": "public.customers",
+       "privileges": [
+        "TRUNCATE"
+       ],
+       "has_schema_usage": true
+      },
+      {
+       "relation": "public.prices",
+       "privileges": [
+        "TRUNCATE"
+       ],
+       "has_schema_usage": true
+      },
+      {
+       "relation": "public.products",
+       "privileges": [
+        "TRUNCATE"
+       ],
+       "has_schema_usage": true
+      },
+      {
+       "relation": "public.subscriptions",
+       "privileges": [
+        "TRUNCATE"
+       ],
+       "has_schema_usage": true
+      },
+      {
+       "relation": "public.users",
+       "privileges": [
+        "TRUNCATE"
+       ],
+       "has_schema_usage": true
+      }
+     ],
+     "elevated_table_capabilities": [
+      {
+       "relation": "public.customers",
+       "privileges": [
+        "MAINTAIN",
+        "TRIGGER"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "note": "non-row-filter capability (TRIGGER creates triggers; MAINTAIN runs maintenance)"
+      },
+      {
+       "relation": "public.prices",
+       "privileges": [
+        "MAINTAIN",
+        "TRIGGER"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "note": "non-row-filter capability (TRIGGER creates triggers; MAINTAIN runs maintenance)"
+      },
+      {
+       "relation": "public.products",
+       "privileges": [
+        "MAINTAIN",
+        "TRIGGER"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "note": "non-row-filter capability (TRIGGER creates triggers; MAINTAIN runs maintenance)"
+      },
+      {
+       "relation": "public.subscriptions",
+       "privileges": [
+        "MAINTAIN",
+        "TRIGGER"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "note": "non-row-filter capability (TRIGGER creates triggers; MAINTAIN runs maintenance)"
+      },
+      {
+       "relation": "public.users",
+       "privileges": [
+        "MAINTAIN",
+        "TRIGGER"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "note": "non-row-filter capability (TRIGGER creates triggers; MAINTAIN runs maintenance)"
+      }
+     ],
+     "direct_writes": [
+      {
+       "relation": "public.customers",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      },
+      {
+       "relation": "public.prices",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      },
+      {
+       "relation": "public.products",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      },
+      {
+       "relation": "public.subscriptions",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      },
+      {
+       "relation": "public.users",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      }
+     ],
+     "unguarded_writes": [
+      {
+       "relation": "public.customers",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      },
+      {
+       "relation": "public.prices",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      },
+      {
+       "relation": "public.products",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      },
+      {
+       "relation": "public.subscriptions",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      },
+      {
+       "relation": "public.users",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "TRUNCATE",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": true
+      }
+     ],
+     "schema_create": [],
+     "default_acls": [
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "S",
+       "privilege": "SELECT"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "S",
+       "privilege": "UPDATE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "S",
+       "privilege": "USAGE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "f",
+       "privilege": "EXECUTE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "DELETE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "INSERT"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "MAINTAIN"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "REFERENCES"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "SELECT"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "TRIGGER"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "TRUNCATE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "UPDATE"
+      }
+     ],
+     "default_acl_table_writes": [
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "DELETE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "INSERT"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "TRUNCATE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "UPDATE"
+      }
+     ],
+     "privileged_attributes": {},
+     "set_role_reachable": [],
+     "set_role_escalations": []
+    }
+   }
+  },
+  {
+   "code": "A3_SECDEF_HYGIENE",
+   "title": "SECURITY DEFINER hygiene and RPC exposure",
+   "status": "WARN",
+   "summary": {
+    "security_definer_routines": 1,
+    "unsafe": 1,
+    "missing_search_path": 1,
+    "missing_trailing_pg_temp": 0,
+    "untrusted_writable_schema": 0,
+    "reachable_by_public_or_audited_role": 0,
+    "rpc_exposed_definers": 0,
+    "extension_definers_skipped": 0
+   },
+   "findings": {
+    "unsafe_definers": [
+     {
+      "routine": "public.handle_new_user()",
+      "owner": "postgres",
+      "config": [],
+      "reason": [
+       "missing search_path"
+      ],
+      "public_reachable": false,
+      "public_execute": true,
+      "reachable_by": [],
+      "trigger_only": true,
+      "extension": null
+     }
+    ],
+    "rpc_exposed_definers": []
+   }
+  },
+  {
+   "code": "A4_CASCADE_AND_TRIGGERS",
+   "title": "Cascading foreign keys and user triggers",
+   "status": "INFO",
+   "summary": {
+    "cascading_fks": 0,
+    "on_delete_cascade": 0,
+    "on_update_cascade": 0,
+    "set_null_or_default": 0,
+    "user_triggers": 1,
+    "security_definer_triggers": 1,
+    "invoker_triggers": 0,
+    "unknown_metadata_triggers": 0
+   },
+   "findings": {
+    "cascading_fks": [],
+    "user_triggers": [
+     {
+      "trigger": "auth.users/on_auth_user_created",
+      "relation": "auth.users",
+      "function": "public.handle_new_user()",
+      "events": [
+       "INSERT"
+      ],
+      "enabled": "O",
+      "function_metadata_known": true,
+      "security_definer": true
+     }
+    ]
+   }
+  }
+ ]
+}

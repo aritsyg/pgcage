@@ -1,0 +1,897 @@
+{
+ "meta": {
+  "server_version": "18.7",
+  "database": "postgres",
+  "reader": "postgres",
+  "transaction": "REPEATABLE READ READ ONLY",
+  "xid_assigned": false,
+  "snapshot_ms": 71.22,
+  "mode": "audit",
+  "audited_principals": [
+   "PUBLIC",
+   "anon",
+   "authenticated"
+  ],
+  "missing_roles": [],
+  "schemas": "all user schemas",
+  "include_extensions": false,
+  "total_ms": 77.96
+ },
+ "warnings": [],
+ "inventory": {
+  "relations": 7,
+  "tables": 7,
+  "tables_by_schema": {
+   "auth": 1,
+   "basejump": 6
+  },
+  "views": 0,
+  "policies": 13,
+  "routines": 78,
+  "extension_owned_routines": 47,
+  "extensions": [
+   "pgcrypto",
+   "plpgsql",
+   "uuid-ossp"
+  ],
+  "schemas": {
+   "auth": {
+    "owner": "postgres",
+    "acl": [
+     "anon:USAGE by postgres",
+     "authenticated:USAGE by postgres",
+     "postgres:CREATE by postgres",
+     "postgres:USAGE by postgres",
+     "service_role:USAGE by postgres"
+    ],
+    "extension": null
+   },
+   "basejump": {
+    "owner": "postgres",
+    "acl": [
+     "authenticated:USAGE by postgres",
+     "postgres:CREATE by postgres",
+     "postgres:USAGE by postgres",
+     "service_role:USAGE by postgres"
+    ],
+    "extension": null
+   },
+   "extensions": {
+    "owner": "postgres",
+    "acl": [
+     "anon:USAGE by postgres",
+     "authenticated:USAGE by postgres",
+     "postgres:CREATE by postgres",
+     "postgres:USAGE by postgres",
+     "service_role:USAGE by postgres"
+    ],
+    "extension": null
+   },
+   "public": {
+    "owner": "pg_database_owner",
+    "acl": [
+     "PUBLIC:USAGE by pg_database_owner",
+     "anon:USAGE by pg_database_owner",
+     "authenticated:USAGE by pg_database_owner",
+     "pg_database_owner:CREATE by pg_database_owner",
+     "pg_database_owner:USAGE by pg_database_owner",
+     "service_role:USAGE by pg_database_owner"
+    ],
+    "extension": null
+   }
+  },
+  "trusted_schemas": [
+   "auth",
+   "basejump",
+   "extensions",
+   "information_schema",
+   "pg_catalog",
+   "public"
+  ],
+  "user_casts": []
+ },
+ "rules": [
+  {
+   "code": "A1_RLS_POSTURE",
+   "title": "Row-level security posture",
+   "status": "WARN",
+   "summary": {
+    "tables": 7,
+    "rls_enabled": 6,
+    "without_rls": 1,
+    "without_rls_high_write": 0,
+    "without_rls_warn_read_or_default": 0,
+    "without_rls_info_unexposed": 1,
+    "rls_enabled_zero_policies": 0,
+    "unconditional_policies": 1,
+    "unconditional_write_policies": 0,
+    "unconditional_select_policies": 1,
+    "table_owner_rls_bypass": 0,
+    "security_definer_views_bypassing_rls": 0,
+    "policies": 13
+   },
+   "findings": {
+    "tables_without_rls": [
+     "auth.users"
+    ],
+    "tables_without_rls_high": [],
+    "tables_without_rls_warn": [],
+    "tables_without_rls_info": [
+     "auth.users"
+    ],
+    "rls_enabled_zero_policies": [],
+    "unconditional_policies": [
+     {
+      "policy": "basejump.config/\"Basejump settings can be read by authenticated users\"",
+      "relation": "basejump.config",
+      "name": "Basejump settings can be read by authenticated users",
+      "cmd": "r",
+      "access_kind": "select",
+      "roles": [
+       "authenticated"
+      ],
+      "applies_to": [
+       "authenticated"
+      ],
+      "with_schema_usage": [
+       "authenticated"
+      ],
+      "permissive": true,
+      "clauses": [
+       "USING (true)"
+      ]
+     }
+    ],
+    "unconditional_write_policies": [],
+    "unconditional_select_policies": [
+     {
+      "policy": "basejump.config/\"Basejump settings can be read by authenticated users\"",
+      "relation": "basejump.config",
+      "name": "Basejump settings can be read by authenticated users",
+      "cmd": "r",
+      "access_kind": "select",
+      "roles": [
+       "authenticated"
+      ],
+      "applies_to": [
+       "authenticated"
+      ],
+      "with_schema_usage": [
+       "authenticated"
+      ],
+      "permissive": true,
+      "clauses": [
+       "USING (true)"
+      ]
+     }
+    ],
+    "table_owner_rls_bypass": [],
+    "security_definer_views_bypassing_rls": []
+   }
+  },
+  {
+   "code": "A2_GRANT_EXPOSURE",
+   "title": "Grant exposure per principal (PUBLIC + audited roles)",
+   "status": "WARN",
+   "summary": {
+    "PUBLIC": {
+     "select": 0,
+     "write_tables": 0,
+     "unguarded_writes": 0,
+     "rls_bypass_tables": 0,
+     "elevated_capability_tables": 0,
+     "schema_create": 0,
+     "default_acls": 0,
+     "privileged_attributes": [],
+     "set_role_escalations": 0
+    },
+    "anon": {
+     "select": 0,
+     "write_tables": 0,
+     "unguarded_writes": 0,
+     "rls_bypass_tables": 0,
+     "elevated_capability_tables": 0,
+     "schema_create": 0,
+     "default_acls": 11,
+     "privileged_attributes": [],
+     "set_role_escalations": 0
+    },
+    "authenticated": {
+     "select": 6,
+     "write_tables": 3,
+     "unguarded_writes": 0,
+     "rls_bypass_tables": 0,
+     "elevated_capability_tables": 0,
+     "schema_create": 0,
+     "default_acls": 11,
+     "privileged_attributes": [],
+     "set_role_escalations": 0
+    }
+   },
+   "findings": {
+    "PUBLIC": {
+     "reach": {
+      "SELECT": 0,
+      "INSERT": 0,
+      "UPDATE": 0,
+      "DELETE": 0,
+      "TRUNCATE": 0,
+      "REFERENCES": 0,
+      "TRIGGER": 0,
+      "MAINTAIN": 0
+     },
+     "sequence_usage_or_update": [],
+     "rls_bypassing_privileges": [],
+     "elevated_table_capabilities": [],
+     "direct_writes": [],
+     "unguarded_writes": [],
+     "schema_create": [],
+     "default_acls": [],
+     "default_acl_table_writes": [],
+     "privileged_attributes": {},
+     "set_role_reachable": [],
+     "set_role_escalations": []
+    },
+    "anon": {
+     "reach": {
+      "SELECT": 0,
+      "INSERT": 0,
+      "UPDATE": 0,
+      "DELETE": 0,
+      "TRUNCATE": 0,
+      "REFERENCES": 0,
+      "TRIGGER": 0,
+      "MAINTAIN": 0
+     },
+     "sequence_usage_or_update": [],
+     "rls_bypassing_privileges": [],
+     "elevated_table_capabilities": [],
+     "direct_writes": [],
+     "unguarded_writes": [],
+     "schema_create": [],
+     "default_acls": [
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "S",
+       "privilege": "SELECT"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "S",
+       "privilege": "UPDATE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "S",
+       "privilege": "USAGE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "DELETE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "INSERT"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "MAINTAIN"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "REFERENCES"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "SELECT"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "TRIGGER"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "TRUNCATE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "UPDATE"
+      }
+     ],
+     "default_acl_table_writes": [
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "DELETE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "INSERT"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "TRUNCATE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "UPDATE"
+      }
+     ],
+     "privileged_attributes": {},
+     "set_role_reachable": [],
+     "set_role_escalations": []
+    },
+    "authenticated": {
+     "reach": {
+      "SELECT": 6,
+      "INSERT": 3,
+      "UPDATE": 3,
+      "DELETE": 3,
+      "TRUNCATE": 0,
+      "REFERENCES": 0,
+      "TRIGGER": 0,
+      "MAINTAIN": 0
+     },
+     "sequence_usage_or_update": [],
+     "rls_bypassing_privileges": [],
+     "elevated_table_capabilities": [],
+     "direct_writes": [
+      {
+       "relation": "basejump.account_user",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": false
+      },
+      {
+       "relation": "basejump.accounts",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": false
+      },
+      {
+       "relation": "basejump.invitations",
+       "privileges": [
+        "DELETE",
+        "INSERT",
+        "UPDATE"
+       ],
+       "rls_enabled": true,
+       "has_schema_usage": true,
+       "unguarded": false
+      }
+     ],
+     "unguarded_writes": [],
+     "schema_create": [],
+     "default_acls": [
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "S",
+       "privilege": "SELECT"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "S",
+       "privilege": "UPDATE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "S",
+       "privilege": "USAGE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "DELETE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "INSERT"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "MAINTAIN"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "REFERENCES"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "SELECT"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "TRIGGER"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "TRUNCATE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "UPDATE"
+      }
+     ],
+     "default_acl_table_writes": [
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "DELETE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "INSERT"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "TRUNCATE"
+      },
+      {
+       "owner_role": "postgres",
+       "schema": "public",
+       "objtype": "r",
+       "privilege": "UPDATE"
+      }
+     ],
+     "privileged_attributes": {},
+     "set_role_reachable": [],
+     "set_role_escalations": []
+    }
+   }
+  },
+  {
+   "code": "A3_SECDEF_HYGIENE",
+   "title": "SECURITY DEFINER hygiene and RPC exposure",
+   "status": "WARN",
+   "summary": {
+    "security_definer_routines": 9,
+    "unsafe": 9,
+    "missing_search_path": 0,
+    "missing_trailing_pg_temp": 9,
+    "untrusted_writable_schema": 0,
+    "reachable_by_public_or_audited_role": 7,
+    "rpc_exposed_definers": 7,
+    "extension_definers_skipped": 0
+   },
+   "findings": {
+    "unsafe_definers": [
+     {
+      "routine": "basejump.add_current_user_to_new_account()",
+      "owner": "postgres",
+      "config": [
+       "search_path=public"
+      ],
+      "reason": [
+       "missing trailing pg_temp (public)"
+      ],
+      "public_reachable": false,
+      "public_execute": false,
+      "reachable_by": [],
+      "trigger_only": true,
+      "extension": null
+     },
+     {
+      "routine": "basejump.get_accounts_with_role(basejump.account_role)",
+      "owner": "postgres",
+      "config": [
+       "search_path=public"
+      ],
+      "reason": [
+       "missing trailing pg_temp (public)"
+      ],
+      "public_reachable": false,
+      "public_execute": false,
+      "reachable_by": [
+       "authenticated"
+      ],
+      "trigger_only": false,
+      "extension": null
+     },
+     {
+      "routine": "basejump.has_role_on_account(uuid,basejump.account_role)",
+      "owner": "postgres",
+      "config": [
+       "search_path=public"
+      ],
+      "reason": [
+       "missing trailing pg_temp (public)"
+      ],
+      "public_reachable": false,
+      "public_execute": false,
+      "reachable_by": [
+       "authenticated"
+      ],
+      "trigger_only": false,
+      "extension": null
+     },
+     {
+      "routine": "basejump.run_new_user_setup()",
+      "owner": "postgres",
+      "config": [
+       "search_path=public"
+      ],
+      "reason": [
+       "missing trailing pg_temp (public)"
+      ],
+      "public_reachable": false,
+      "public_execute": false,
+      "reachable_by": [],
+      "trigger_only": true,
+      "extension": null
+     },
+     {
+      "routine": "public.accept_invitation(text)",
+      "owner": "postgres",
+      "config": [
+       "search_path=public, basejump"
+      ],
+      "reason": [
+       "missing trailing pg_temp (public, basejump)"
+      ],
+      "public_reachable": false,
+      "public_execute": false,
+      "reachable_by": [
+       "authenticated"
+      ],
+      "trigger_only": false,
+      "extension": null
+     },
+     {
+      "routine": "public.get_account_billing_status(uuid)",
+      "owner": "postgres",
+      "config": [
+       "search_path=public, basejump"
+      ],
+      "reason": [
+       "missing trailing pg_temp (public, basejump)"
+      ],
+      "public_reachable": false,
+      "public_execute": false,
+      "reachable_by": [
+       "authenticated"
+      ],
+      "trigger_only": false,
+      "extension": null
+     },
+     {
+      "routine": "public.get_account_members(uuid,integer,integer)",
+      "owner": "postgres",
+      "config": [
+       "search_path=basejump"
+      ],
+      "reason": [
+       "missing trailing pg_temp (basejump)"
+      ],
+      "public_reachable": false,
+      "public_execute": false,
+      "reachable_by": [
+       "authenticated"
+      ],
+      "trigger_only": false,
+      "extension": null
+     },
+     {
+      "routine": "public.lookup_invitation(text)",
+      "owner": "postgres",
+      "config": [
+       "search_path=public, basejump"
+      ],
+      "reason": [
+       "missing trailing pg_temp (public, basejump)"
+      ],
+      "public_reachable": false,
+      "public_execute": false,
+      "reachable_by": [
+       "authenticated"
+      ],
+      "trigger_only": false,
+      "extension": null
+     },
+     {
+      "routine": "public.update_account_user_role(uuid,uuid,basejump.account_role,boolean)",
+      "owner": "postgres",
+      "config": [
+       "search_path=public"
+      ],
+      "reason": [
+       "missing trailing pg_temp (public)"
+      ],
+      "public_reachable": false,
+      "public_execute": false,
+      "reachable_by": [
+       "authenticated"
+      ],
+      "trigger_only": false,
+      "extension": null
+     }
+    ],
+    "rpc_exposed_definers": [
+     {
+      "routine": "basejump.get_accounts_with_role(basejump.account_role)",
+      "owner": "postgres",
+      "public_reachable": false,
+      "reachable_by": [
+       "authenticated"
+      ],
+      "search_path_safe": false,
+      "extension": null
+     },
+     {
+      "routine": "basejump.has_role_on_account(uuid,basejump.account_role)",
+      "owner": "postgres",
+      "public_reachable": false,
+      "reachable_by": [
+       "authenticated"
+      ],
+      "search_path_safe": false,
+      "extension": null
+     },
+     {
+      "routine": "public.accept_invitation(text)",
+      "owner": "postgres",
+      "public_reachable": false,
+      "reachable_by": [
+       "authenticated"
+      ],
+      "search_path_safe": false,
+      "extension": null
+     },
+     {
+      "routine": "public.get_account_billing_status(uuid)",
+      "owner": "postgres",
+      "public_reachable": false,
+      "reachable_by": [
+       "authenticated"
+      ],
+      "search_path_safe": false,
+      "extension": null
+     },
+     {
+      "routine": "public.get_account_members(uuid,integer,integer)",
+      "owner": "postgres",
+      "public_reachable": false,
+      "reachable_by": [
+       "authenticated"
+      ],
+      "search_path_safe": false,
+      "extension": null
+     },
+     {
+      "routine": "public.lookup_invitation(text)",
+      "owner": "postgres",
+      "public_reachable": false,
+      "reachable_by": [
+       "authenticated"
+      ],
+      "search_path_safe": false,
+      "extension": null
+     },
+     {
+      "routine": "public.update_account_user_role(uuid,uuid,basejump.account_role,boolean)",
+      "owner": "postgres",
+      "public_reachable": false,
+      "reachable_by": [
+       "authenticated"
+      ],
+      "search_path_safe": false,
+      "extension": null
+     }
+    ]
+   }
+  },
+  {
+   "code": "A4_CASCADE_AND_TRIGGERS",
+   "title": "Cascading foreign keys and user triggers",
+   "status": "INFO",
+   "summary": {
+    "cascading_fks": 6,
+    "on_delete_cascade": 6,
+    "on_update_cascade": 0,
+    "set_null_or_default": 0,
+    "user_triggers": 8,
+    "security_definer_triggers": 2,
+    "invoker_triggers": 6,
+    "unknown_metadata_triggers": 0
+   },
+   "findings": {
+    "cascading_fks": [
+     {
+      "fk": "basejump.account_user/account_user_account_id_fkey",
+      "child": "basejump.account_user",
+      "parent": "basejump.accounts",
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+     },
+     {
+      "fk": "basejump.account_user/account_user_user_id_fkey",
+      "child": "basejump.account_user",
+      "parent": "auth.users",
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+     },
+     {
+      "fk": "basejump.billing_customers/billing_customers_account_id_fkey",
+      "child": "basejump.billing_customers",
+      "parent": "basejump.accounts",
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+     },
+     {
+      "fk": "basejump.billing_subscriptions/billing_subscriptions_account_id_fkey",
+      "child": "basejump.billing_subscriptions",
+      "parent": "basejump.accounts",
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+     },
+     {
+      "fk": "basejump.billing_subscriptions/billing_subscriptions_billing_customer_id_fkey",
+      "child": "basejump.billing_subscriptions",
+      "parent": "basejump.billing_customers",
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+     },
+     {
+      "fk": "basejump.invitations/invitations_account_id_fkey",
+      "child": "basejump.invitations",
+      "parent": "basejump.accounts",
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+     }
+    ],
+    "user_triggers": [
+     {
+      "trigger": "auth.users/on_auth_user_created",
+      "relation": "auth.users",
+      "function": "basejump.run_new_user_setup()",
+      "events": [
+       "INSERT"
+      ],
+      "enabled": "O",
+      "function_metadata_known": true,
+      "security_definer": true
+     },
+     {
+      "trigger": "basejump.accounts/basejump_add_current_user_to_new_account",
+      "relation": "basejump.accounts",
+      "function": "basejump.add_current_user_to_new_account()",
+      "events": [
+       "INSERT"
+      ],
+      "enabled": "O",
+      "function_metadata_known": true,
+      "security_definer": true
+     },
+     {
+      "trigger": "basejump.accounts/basejump_protect_account_fields",
+      "relation": "basejump.accounts",
+      "function": "basejump.protect_account_fields()",
+      "events": [
+       "UPDATE"
+      ],
+      "enabled": "O",
+      "function_metadata_known": true,
+      "security_definer": false
+     },
+     {
+      "trigger": "basejump.accounts/basejump_set_accounts_timestamp",
+      "relation": "basejump.accounts",
+      "function": "basejump.trigger_set_timestamps()",
+      "events": [
+       "INSERT",
+       "UPDATE"
+      ],
+      "enabled": "O",
+      "function_metadata_known": true,
+      "security_definer": false
+     },
+     {
+      "trigger": "basejump.accounts/basejump_set_accounts_user_tracking",
+      "relation": "basejump.accounts",
+      "function": "basejump.trigger_set_user_tracking()",
+      "events": [
+       "INSERT",
+       "UPDATE"
+      ],
+      "enabled": "O",
+      "function_metadata_known": true,
+      "security_definer": false
+     },
+     {
+      "trigger": "basejump.accounts/basejump_slugify_account_slug",
+      "relation": "basejump.accounts",
+      "function": "basejump.slugify_account_slug()",
+      "events": [
+       "INSERT",
+       "UPDATE"
+      ],
+      "enabled": "O",
+      "function_metadata_known": true,
+      "security_definer": false
+     },
+     {
+      "trigger": "basejump.invitations/basejump_set_invitations_timestamp",
+      "relation": "basejump.invitations",
+      "function": "basejump.trigger_set_timestamps()",
+      "events": [
+       "INSERT",
+       "UPDATE"
+      ],
+      "enabled": "O",
+      "function_metadata_known": true,
+      "security_definer": false
+     },
+     {
+      "trigger": "basejump.invitations/basejump_trigger_set_invitation_details",
+      "relation": "basejump.invitations",
+      "function": "basejump.trigger_set_invitation_details()",
+      "events": [
+       "INSERT"
+      ],
+      "enabled": "O",
+      "function_metadata_known": true,
+      "security_definer": false
+     }
+    ]
+   }
+  }
+ ]
+}

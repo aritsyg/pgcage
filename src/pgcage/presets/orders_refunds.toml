@@ -1,0 +1,112 @@
+# pgcage v0.5.0 built-in preset: e-commerce orders & refunds (classic vertical)
+spec = 1
+
+[cage]
+role_prefix = "pgcage"
+tenancy = "column"
+tenant_type = "text"
+allow_global_approver = false
+require_on_behalf_of = false
+compat_v04 = true
+
+[tables.orders]
+schema = "public"
+table = "orders"
+owner = "app_owner"
+tenant = "tenant_id"
+key = ["id"]
+reader_role = "pgcage_reader_fn"
+
+[tables.orders.columns]
+id = "plain"
+tenant_id = "plain"
+customer_email = "email"
+total_cents = "plain"
+refunded_cents = "plain"
+status = "plain"
+updated_at = "plain"
+
+[tables.orders.readers.get_order]
+mode = "get"
+description = "Fetch one masked order for the current tenant (PII masked; SSN never exposed)."
+
+[tables.orders.readers.list_orders]
+mode = "list"
+max_limit = 50
+description = "List recent masked orders for the current tenant."
+
+[pools.request_refund]
+kind = "outbox"
+unit = "cents"
+window = "24h"
+cap = 15000
+count = 20
+
+[pools.hold_order]
+kind = "hold"
+unit = "count"
+count = 5
+
+[verbs.request_refund]
+kind = "outbox"
+table = "orders"
+pool = "request_refund"
+amount_arg = "amount_cents"
+description = "Request a budgeted, idempotent refund for a shipped order."
+blocked_by = ["hold_order"]
+requires_projection = true
+
+[verbs.request_refund.args.amount_cents]
+type = "int"
+min = 1
+max = 50000
+
+[verbs.request_refund.args.reason]
+type = "text"
+max_len = 200
+default = ""
+
+[verbs.request_refund.require.status]
+in = ["shipped"]
+
+[verbs.request_refund.ceiling]
+used = "refunded_cents"
+limit = "total_cents"
+
+[verbs.request_refund.approval]
+mode = "threshold"
+auto_max = 5000
+max_single = 50000
+ttl = "15m"
+
+[verbs.request_refund.worker]
+max_attempts = 3
+
+[verbs.request_refund.projection]
+schema = "public"
+table = "refunds"
+uid_column = "action_uid"
+subject_column = "order_id"
+amount_column = "amount_cents"
+ref_column = "provider_ref"
+
+[verbs.hold_order]
+kind = "hold"
+table = "orders"
+pool = "hold_order"
+description = "Place an exclusive hold on an order, blocking refund admission and worker dispatch until released."
+
+[verbs.hold_order.args.reason]
+type = "text"
+max_len = 200
+default = ""
+
+[verbs.hold_order.require.status]
+in = ["queued", "shipped"]
+
+[verbs.hold_order.approval]
+mode = "auto"
+ttl = "15m"
+
+[projectors.app_owner]
+bindings = ["orders"]

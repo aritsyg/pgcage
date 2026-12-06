@@ -1,0 +1,221 @@
+# pgcage v0.5.0 built-in preset: multi-table, multi-owner SaaS billing & support
+# Demonstrates: 2 schemas, 2 owners (isolated per-binding reader roles), UUID tenant,
+# composite (org_id, id) PK, shared money_out pool across 2 verbs, bounded equality filters,
+# hold interlock, tableless webhook verb, and atomic projector receipt enrollment.
+spec = 1
+
+[cage]
+role_prefix = "saas"
+tenancy = "column"
+tenant_type = "uuid"
+allow_global_approver = false
+require_on_behalf_of = true
+
+[tables.accounts]
+schema = "public"
+table = "accounts"
+owner = "app_owner"
+tenant = "org_id"
+key = ["id"]
+
+[tables.accounts.columns]
+id = "plain"
+display_name = "plain"
+billing_email = "email"
+phone = "last4"
+plan = "plain"
+status = "plain"
+credit_balance_cents = "plain"
+
+[tables.accounts.readers.get_account]
+mode = "get"
+description = "Fetch one masked customer account for the current organization."
+
+[tables.accounts.readers.list_accounts]
+mode = "list"
+max_limit = 50
+filters = ["status", "plan"]
+description = "List masked customer accounts for the current organization."
+
+[tables.invoices]
+schema = "billing"
+table = "invoices"
+owner = "billing_owner"
+tenant = "org_id"
+key = ["org_id", "id"]
+
+[tables.invoices.columns]
+id = "plain"
+account_id = "plain"
+total_cents = "plain"
+refunded_cents = "plain"
+status = "plain"
+issued_at = "year"
+
+[tables.invoices.readers.get_invoice]
+mode = "get"
+description = "Fetch one billing invoice for the current organization."
+
+[tables.invoices.readers.list_invoices]
+mode = "list"
+max_limit = 50
+filters = ["account_id", "status"]
+description = "List billing invoices for the current organization."
+
+[pools.money_out]
+kind = "outbox"
+unit = "cents"
+window = "24h"
+cap = 50000
+count = 40
+
+[pools.outbound_email]
+kind = "outbox"
+unit = "count"
+window = "24h"
+count = 200
+
+[pools.webhooks]
+kind = "outbox"
+unit = "count"
+window = "1h"
+count = 60
+
+[pools.holds]
+kind = "hold"
+unit = "count"
+count = 20
+
+[verbs.refund_invoice]
+kind = "outbox"
+table = "invoices"
+pool = "money_out"
+amount_arg = "amount_cents"
+description = "Request a budgeted refund against a paid billing invoice."
+blocked_by = ["dispute_hold"]
+requires_projection = true
+
+[verbs.refund_invoice.args.amount_cents]
+type = "int"
+min = 1
+max = 50000
+
+[verbs.refund_invoice.args.reason]
+type = "text"
+max_len = 200
+default = ""
+
+[verbs.refund_invoice.require.status]
+in = ["paid", "partially_refunded"]
+
+[verbs.refund_invoice.ceiling]
+used = "refunded_cents"
+limit = "total_cents"
+
+[verbs.refund_invoice.approval]
+mode = "threshold"
+auto_max = 5000
+max_single = 50000
+ttl = "15m"
+
+[verbs.refund_invoice.worker]
+max_attempts = 3
+
+[verbs.refund_invoice.projection]
+schema = "billing"
+table = "invoice_refunds"
+uid_column = "action_uid"
+subject_column = "invoice_id"
+amount_column = "amount_cents"
+ref_column = "provider_ref"
+
+[verbs.issue_account_credit]
+kind = "outbox"
+table = "accounts"
+pool = "money_out"
+amount_arg = "amount_cents"
+description = "Issue a goodwill or outage credit sharing the organization's money_out pool."
+
+[verbs.issue_account_credit.args.amount_cents]
+type = "int"
+min = 100
+max = 10000
+
+[verbs.issue_account_credit.args.reason_code]
+type = "enum"
+values = ["goodwill", "outage", "billing_error"]
+
+[verbs.issue_account_credit.require.status]
+in = ["active"]
+
+[verbs.issue_account_credit.approval]
+mode = "human"
+max_single = 10000
+ttl = "4h"
+
+[verbs.issue_account_credit.worker]
+max_attempts = 3
+
+[verbs.send_customer_email]
+kind = "outbox"
+table = "accounts"
+pool = "outbound_email"
+description = "Queue a templated customer notification (worker resolves destination email)."
+
+[verbs.send_customer_email.args.template]
+type = "enum"
+values = ["refund_issued", "credit_applied", "ticket_update"]
+
+[verbs.send_customer_email.args.ticket]
+type = "format"
+format = "slug"
+max_len = 40
+
+[verbs.send_customer_email.approval]
+mode = "auto"
+ttl = "15m"
+
+[verbs.send_customer_email.worker]
+max_attempts = 3
+
+[verbs.notify_partner]
+kind = "outbox"
+pool = "webhooks"
+subject_arg = "endpoint"
+description = "Emit a tableless outbound partner webhook notification (endpoint from closed enum)."
+
+[verbs.notify_partner.args.endpoint]
+type = "enum"
+values = ["crm_sync", "slack_support"]
+
+[verbs.notify_partner.args.event]
+type = "enum"
+values = ["refund_requested", "account_flagged"]
+
+[verbs.notify_partner.approval]
+mode = "auto"
+ttl = "15m"
+
+[verbs.notify_partner.worker]
+max_attempts = 3
+
+[verbs.dispute_hold]
+kind = "hold"
+table = "invoices"
+pool = "holds"
+description = "Place a dispute hold on an invoice, blocking refund admission and claim."
+
+[verbs.dispute_hold.args.reason]
+type = "text"
+max_len = 200
+default = ""
+
+[verbs.dispute_hold.require.status]
+in = ["paid", "partially_refunded"]
+
+[verbs.dispute_hold.approval]
+mode = "auto"
+ttl = "15m"
+
+[projectors.billing_owner]
+bindings = ["invoices"]

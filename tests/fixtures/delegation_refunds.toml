@@ -1,0 +1,50 @@
+# Spike 2 fixture: hierarchical attenuated delegation trees over a table-less refund outbox.
+spec = 1
+
+[cage]
+role_prefix = "dlg"
+tenancy = "column"
+tenant_type = "text"
+
+[delegation]
+enabled = true
+max_depth = 8
+max_children_per_grant = 64
+
+[pools.money]
+kind = "outbox"
+unit = "cents"
+window = "24h"
+cap = 100000000
+count = 100000
+
+[verbs.refund]
+kind = "outbox"
+pool = "money"
+subject_arg = "customer"
+amount_arg = "amount_cents"
+description = "Refund a customer (delegation spike fixture)."
+
+[verbs.refund.args.customer]
+type = "format"
+format = "ascii_token"
+max_len = 64
+
+[verbs.refund.args.amount_cents]
+type = "int"
+min = 1
+max = 1000000
+
+[verbs.refund.args.reason]
+type = "text"
+max_len = 200
+default = ""
+
+[verbs.refund.approval]
+mode = "threshold"
+auto_max = 100000
+max_single = 1000000
+ttl = "15m"
+
+[verbs.refund.worker]
+max_attempts = 3

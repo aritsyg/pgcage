@@ -1,0 +1,190 @@
+# Forgejo / CodeFloe Actions CI for pgcage (DD-12).
+#
+# Two jobs, both on `pull_request` (never `pull_request_target`):
+#   quality   ruff, the offline test suite, `uv build`, and a smoke test of the built wheel
+#             (`python -m pgcage`, the console script, preset loading, py.typed).
+#   selftest  the built wheel against a real PostgreSQL: `install --spec -> lock --spec -> check`,
+#             authenticating every check strictly as the read-only `<prefix>_auditor` role.
+#
+# uv provides the interpreter (`--python 3.12`), so the jobs do not depend on which Python the
+# runner image happens to ship.
+#
+# Supply chain: the checkout action is pinned to a commit (the commit the GitHub workflow pins,
+# fetched from the code.forgejo.org mirror), the service image to a digest, uv to the
+# sha256 of its wheels, the dev environment to uv.lock, and the runtime dependencies of the built
+# wheel to action-requirements.txt (`--require-hashes --only-binary=:all:`). The wheel itself is
+# installed with `--no-deps`, so no job resolves an unpinned package from the index.
+#
+# In production PR gates, ALWAYS read the lock file from the base branch (e.g.
+# `git show origin/${GITHUB_BASE_REF}:pgcage.lock.json > /tmp/base.lock.json`) so a PR cannot
+# modify a definer and self-approve its own lockfile in the same commit.
+name: pgcage CI (Forgejo / CodeFloe)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# The jobs only read the repository. A Forgejo release that does not enforce this key ignores it.
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.13.9"
+  CI_PYTHON: "3.12"
+  # sha256 of every uv 0.13.9 wheel on PyPI (https://pypi.org/pypi/uv/0.13.9/json). pip installs
+  # the one wheel that fits the runner and refuses any file whose digest is not in this list.
+  # Bumping UV_VERSION means replacing the list.
+  UV_WHEEL_SHA256: >-
+    16963d19594e18d746a70c7fce82237bde4f2cac4cfcf0ca2b84796fe9d0c6e9
+    2c45530751517d6c3bbc69a19473f6effe47cce047bede01ffd8af7ea7b36b25
+    3eeeb51a267a2144640fcd8f38d4a2f63439b39bc47445fd84727c3fc462c843
+    5435c5ce14a56431208ca0996416d310f1598e8c2c8ba707688985a16bb82dbe
+    56ec37616c00220032fc7b8c9d0ef51367fd0d70d9cd6ddd841660f949f84fed
+    66c512266d633bef48384a1f53003f41f2a8e7b36fe6e7fbfd3e0fd52d96fa63
+    6a44b2ed8111d2f60d2b92627c5dccda3f7ed7570b18ce115e569cd68c28246b
+    6b0c7b9f47a5d011939d61e324d3fe18a8bc155d8dd53add738709a92f290a7c
+    6d5114bba238adddacb32fb11904f2b3ff4e988f8e9ff0d8d3b5e9822cf836b8
+    7ec1e1dd9b6cb335c301afdf877989df384227313981850755a59561f75e4ab8
+    a2ee66fe8b6608e1482ab1bde5799da04705c1cb40324c7f66054ecf46ae6e40
+    a6e845f387e4ed55bb59342957a9179e24a631fcc7668bda3426ae1cef8ed4b9
+    c16ed11e013557536b3e60065f1b912f6407bd6518e041b961e23ef9e6b4fbf5
+    c5dbdb7c8737cd183a9dce95b39cfd1f3d54ec2a27a1bb58f160293f9ba2c805
+    d7f459fe4fd247d830351c75686d3996ace3c6f3f728eb0e85a30b7ada0cef19
+    db5c8df7145c21ffea9c0f74e38823bac3af60cbadf0e26b8633f08627b17bab
+    ecb6028d79dc96fbeafffe5c8af62a7099487ebc05a701e76714eebcffd06375
+    eeb92051c2123b9730c46b04cc843cfa4bc7d7b0aec56df431a2215ef4cb0273
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: https://code.forgejo.org/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install pinned uv and sync the locked dev environment
+        run: |
+          set -euo pipefail
+          # CI's own tools and build output live outside the checkout. `uv build` packages the
+          # working tree: a virtual environment inside it lands in the sdist, and uv refuses that.
+          CI_HOME="$(mktemp -d "${RUNNER_TEMP:-/tmp}/pgcage-ci.XXXXXX")"
+          python3 -m venv "$CI_HOME/tools"
+          { printf 'uv==%s' "$UV_VERSION"; printf ' --hash=sha256:%s' $UV_WHEEL_SHA256; echo; } > "$CI_HOME/uv-requirements.txt"
+          "$CI_HOME/tools/bin/python" -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r "$CI_HOME/uv-requirements.txt"
+          mkdir "$CI_HOME/bin" && ln -s "$CI_HOME/tools/bin/uv" "$CI_HOME/bin/uv"
+          echo "CI_HOME=$CI_HOME" >> "$GITHUB_ENV"
+          echo "$CI_HOME/bin" >> "$GITHUB_PATH"
+          export PATH="$CI_HOME/bin:$PATH"
+          uv sync --locked --python "${CI_PYTHON}"
+
+      - name: Ruff (repository gate, then the strict gate for hardened modules)
+        run: |
+          set -euo pipefail
+          uv run --locked ruff check src tests examples/ci
+          uv run --locked ruff check --select F,B src/pgcage/tokens.py src/pgcage/error_codes.py src/pgcage/gha_runner.py src/pgcage/__main__.py tests/test_v08_custody_ci_packaging.py examples/ci
+
+      - name: Offline test suite (no PostgreSQL required)
+        run: |
+          set -euo pipefail
+          uv run --locked pytest -q -m "not needs_pg" --ignore=tests/test_s3_bijection_and_chaos.py --ignore=tests/test_v06_failover.py --ignore=tests/test_v06_verify.py
+
+      - name: Build sdist and wheel, then smoke-test the wheel in a clean venv
+        run: |
+          set -euo pipefail
+          uv build --out-dir "$CI_HOME/dist"
+          WHEEL_VENV="$CI_HOME/wheel-venv"
+          uv venv --python "${CI_PYTHON}" "$WHEEL_VENV"
+          # Runtime dependencies: the hash-pinned, wheels-only file the action installs from. The
+          # built wheel goes on top with --no-deps; `pip check` proves the pins satisfy its metadata.
+          uv pip install --python "$WHEEL_VENV/bin/python" --require-hashes --only-binary=:all: -r action-requirements.txt
+          uv pip install --python "$WHEEL_VENV/bin/python" --no-deps "$CI_HOME"/dist/pgcage-*.whl
+          uv pip check --python "$WHEEL_VENV/bin/python"
+          cd /
+          "$WHEEL_VENV/bin/python" -I -m pgcage --version
+          "$WHEEL_VENV/bin/pgcage" --version
+          "$WHEEL_VENV/bin/python" -I - <<'PY'
+          import importlib.metadata, importlib.resources
+          import pgcage
+          from pgcage.compiler import compile_spec
+          from pgcage.spec import PRESET_NAMES, load_preset
+
+          assert importlib.metadata.version("pgcage") == pgcage.__version__
+          assert importlib.resources.files("pgcage").joinpath("py.typed").is_file()
+          for name in PRESET_NAMES:
+              print(name, compile_spec(load_preset(name)).compiled_sha256[:16])
+          PY
+
+  selftest:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # Pinned by digest: a tag can be re-pointed, a digest cannot. This is postgres:17.12.
+        image: postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: pgcage_ci_test_password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: https://code.forgejo.org/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Build the wheel and install it into a clean venv
+        run: |
+          set -euo pipefail
+          # CI's own tools and build output live outside the checkout. `uv build` packages the
+          # working tree: a virtual environment inside it lands in the sdist, and uv refuses that.
+          CI_HOME="$(mktemp -d "${RUNNER_TEMP:-/tmp}/pgcage-ci.XXXXXX")"
+          python3 -m venv "$CI_HOME/tools"
+          { printf 'uv==%s' "$UV_VERSION"; printf ' --hash=sha256:%s' $UV_WHEEL_SHA256; echo; } > "$CI_HOME/uv-requirements.txt"
+          "$CI_HOME/tools/bin/python" -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r "$CI_HOME/uv-requirements.txt"
+          mkdir "$CI_HOME/bin" && ln -s "$CI_HOME/tools/bin/uv" "$CI_HOME/bin/uv"
+          echo "CI_HOME=$CI_HOME" >> "$GITHUB_ENV"
+          echo "$CI_HOME/bin" >> "$GITHUB_PATH"
+          export PATH="$CI_HOME/bin:$PATH"
+          uv build --out-dir "$CI_HOME/dist"
+          # Created after the build, so the sdist never sees it.
+          uv venv --python "${CI_PYTHON}" .ci-venv
+          uv pip install --python .ci-venv/bin/python --require-hashes --only-binary=:all: -r action-requirements.txt
+          uv pip install --python .ci-venv/bin/python --no-deps "$CI_HOME"/dist/pgcage-*.whl
+          uv pip check --python .ci-venv/bin/python
+
+      - name: Self-test with the real CLI
+        env:
+          # Throwaway password of the disposable service container above. Two hosts on purpose:
+          # a container job reaches the service by its name, a host-executor job through the
+          # published port. libpq tries them in order and uses the first that answers.
+          PG_SUPER_DSN: postgresql://postgres:pgcage_ci_test_password@postgres:5432,127.0.0.1:5432/postgres?connect_timeout=5
+        run: |
+          set -euo pipefail
+          .ci-venv/bin/python examples/ci/selftest.py --workdir ci-selftest
+
+      # The self-test exports the read-only auditor DSN (masked) through GITHUB_ENV.
+      # These steps are what a consuming repository would run: `pgcage ci`, auditor credential only.
+      - name: pgcage ci check, lock/v7 + spec (read-only auditor credential)
+        env:
+          PGCAGE_AUDITOR_DSN: ${{ env.PGCAGE_SPEC_AUDITOR_DSN }}
+        run: |
+          set -euo pipefail
+          .ci-venv/bin/pgcage ci --mode check --lock ci-selftest/spec/pgcage.lock.json \
+            --spec ci-selftest/spec/pgcage.toml \
+            --json-out pgcage-check.json --summary-md pgcage-check-summary.md
+
+      - name: pgcage ci audit (read-only posture report)
+        env:
+          PGCAGE_AUDITOR_DSN: ${{ env.PGCAGE_SPEC_AUDITOR_DSN }}
+        run: |
+          set -euo pipefail
+          .ci-venv/bin/pgcage ci --mode audit --role app_owner \
+            --json-out pgcage-audit.json --summary-md pgcage-audit-summary.md

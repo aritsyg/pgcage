@@ -1,0 +1,16 @@
+supabase-starter loaded at <loader temp dir> in database postgres
+pgcage audit · database postgres · PostgreSQL 18.7 · REPEATABLE READ READ ONLY · xid assigned: False · snapshot 105.4 ms
+6 tables (auth 1, public 5) · 0 views · 5 policies · 2 routines (0 extension-owned) · extensions: plpgsql · principals: PUBLIC, anon, authenticated
+WARN A1_RLS_POSTURE 6 tables · 5 with RLS · 1 without (0 HIGH write / 0 WARN read / 1 INFO unexposed) · 2 unconditional (0 write / 2 select) · 0 definer views · 0 owner bypass
+       without RLS (INFO unexposed) (1): auth.users
+       RLS on, 0 policies (1): public.customers
+       unconditional (2): public.prices/"Allow public read-only access." [select r USING (true)] for PUBLIC/anon/authenticated, public.products/"Allow public read-only access." [select r USING (true)] for PUBLIC/anon/authenticated
+WARN A2_GRANT_EXPOSURE effective reach, SET ROLE paths, and capabilities of PUBLIC and audited roles
+       PUBLIC: SELECT 0 · writes 0 (0 unguarded)
+       anon: SELECT 5 · writes 5 (5 unguarded) · TRUNCATE RLS bypass on 5 tables · TRIGGER/MAINTAIN on 5 tables · 12 default ACLs (4 table writes)
+       authenticated: SELECT 5 · writes 5 (5 unguarded) · TRUNCATE RLS bypass on 5 tables · TRIGGER/MAINTAIN on 5 tables · 12 default ACLs (4 table writes)
+WARN A3_SECDEF_HYGIENE 1 SECURITY DEFINER · 1 unsafe search_path · 0 RPC-exposed
+       unsafe (1): public.handle_new_user() [missing search_path]
+INFO A4_CASCADE_AND_TRIGGERS 0 cascading FKs (0 ON DELETE CASCADE, 0 ON UPDATE CASCADE) · 1 user triggers (1 SECURITY DEFINER, 0 INVOKER)
+       triggers (1): auth.users/on_auth_user_created [SECDEF]
+Full report (every list) written -> docs/oss_audit/supabase-starter.json

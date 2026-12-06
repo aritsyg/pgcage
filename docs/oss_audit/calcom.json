@@ -1,0 +1,1705 @@
+{
+ "meta": {
+  "server_version": "18.7",
+  "database": "postgres",
+  "reader": "postgres",
+  "transaction": "REPEATABLE READ READ ONLY",
+  "xid_assigned": false,
+  "snapshot_ms": 176.59,
+  "mode": "audit",
+  "audited_principals": [
+   "PUBLIC"
+  ],
+  "missing_roles": [],
+  "schemas": "all user schemas",
+  "include_extensions": false,
+  "total_ms": 182.79
+ },
+ "warnings": [],
+ "inventory": {
+  "relations": 104,
+  "tables": 102,
+  "tables_by_schema": {
+   "public": 102
+  },
+  "views": 2,
+  "policies": 0,
+  "routines": 9,
+  "extension_owned_routines": 0,
+  "extensions": [
+   "plpgsql"
+  ],
+  "schemas": {
+   "public": {
+    "owner": "pg_database_owner",
+    "acl": [
+     "PUBLIC:USAGE by pg_database_owner",
+     "pg_database_owner:CREATE by pg_database_owner",
+     "pg_database_owner:USAGE by pg_database_owner"
+    ],
+    "extension": null
+   }
+  },
+  "trusted_schemas": [
+   "information_schema",
+   "pg_catalog",
+   "public"
+  ],
+  "user_casts": []
+ },
+ "rules": [
+  {
+   "code": "A1_RLS_POSTURE",
+   "title": "Row-level security posture",
+   "status": "INFO",
+   "summary": {
+    "tables": 102,
+    "rls_enabled": 0,
+    "without_rls": 102,
+    "without_rls_high_write": 0,
+    "without_rls_warn_read_or_default": 0,
+    "without_rls_info_unexposed": 102,
+    "rls_enabled_zero_policies": 0,
+    "unconditional_policies": 0,
+    "unconditional_write_policies": 0,
+    "unconditional_select_policies": 0,
+    "table_owner_rls_bypass": 0,
+    "security_definer_views_bypassing_rls": 0,
+    "policies": 0
+   },
+   "findings": {
+    "tables_without_rls": [
+     "public.\"AccessCode\"",
+     "public.\"AccessToken\"",
+     "public.\"Account\"",
+     "public.\"Agent\"",
+     "public.\"ApiKey\"",
+     "public.\"App\"",
+     "public.\"AssignmentReason\"",
+     "public.\"Attendee\"",
+     "public.\"Attribute\"",
+     "public.\"AttributeOption\"",
+     "public.\"AttributeSyncFieldMapping\"",
+     "public.\"AttributeSyncRule\"",
+     "public.\"AttributeToUser\"",
+     "public.\"AuditActor\"",
+     "public.\"Availability\"",
+     "public.\"Booking\"",
+     "public.\"BookingAudit\"",
+     "public.\"BookingDenormalized\"",
+     "public.\"BookingInternalNote\"",
+     "public.\"BookingReference\"",
+     "public.\"BookingReport\"",
+     "public.\"BookingSeat\"",
+     "public.\"CalAiPhoneNumber\"",
+     "public.\"CalVideoSettings\"",
+     "public.\"CalendarCache\"",
+     "public.\"CalendarCacheEvent\"",
+     "public.\"Credential\"",
+     "public.\"CreditBalance\"",
+     "public.\"CreditExpenseLog\"",
+     "public.\"CreditPurchaseLog\"",
+     "public.\"DSyncData\"",
+     "public.\"DSyncTeamGroupMapping\"",
+     "public.\"DelegationCredential\"",
+     "public.\"Deployment\"",
+     "public.\"DestinationCalendar\"",
+     "public.\"EventType\"",
+     "public.\"EventTypeCustomInput\"",
+     "public.\"EventTypeTranslation\"",
+     "public.\"Feature\"",
+     "public.\"Feedback\"",
+     "public.\"FilterSegment\"",
+     "public.\"HashedLink\"",
+     "public.\"HolidayCache\"",
+     "public.\"Host\"",
+     "public.\"HostGroup\"",
+     "public.\"HostLocation\"",
+     "public.\"InstantMeetingToken\"",
+     "public.\"IntegrationAttributeSync\"",
+     "public.\"InternalNotePreset\"",
+     "public.\"ManagedOrganization\"",
+     "public.\"Membership\"",
+     "public.\"MonthlyProration\"",
+     "public.\"NotificationsSubscriptions\"",
+     "public.\"OAuthClient\"",
+     "public.\"OrganizationBilling\"",
+     "public.\"OrganizationOnboarding\"",
+     "public.\"OrganizationSettings\"",
+     "public.\"OutOfOfficeEntry\"",
+     "public.\"OutOfOfficeReason\"",
+     "public.\"Payment\"",
+     "public.\"PlatformAuthorizationToken\"",
+     "public.\"PlatformBilling\"",
+     "public.\"PlatformOAuthClient\"",
+     "public.\"Profile\"",
+     "public.\"RateLimit\"",
+     "public.\"RefreshToken\"",
+     "public.\"ReminderMail\"",
+     "public.\"ResetPasswordRequest\"",
+     "public.\"Role\"",
+     "public.\"RolePermission\"",
+     "public.\"Schedule\"",
+     "public.\"SeatChangeLog\"",
+     "public.\"SecondaryEmail\"",
+     "public.\"SelectedCalendar\"",
+     "public.\"SelectedSlots\"",
+     "public.\"Session\"",
+     "public.\"Task\"",
+     "public.\"Team\"",
+     "public.\"TeamBilling\"",
+     "public.\"TeamFeatures\"",
+     "public.\"TempOrgRedirect\"",
+     "public.\"Tracking\"",
+     "public.\"TravelSchedule\"",
+     "public.\"UserFeatures\"",
+     "public.\"UserFilterSegmentPreference\"",
+     "public.\"UserHolidaySettings\"",
+     "public.\"UserPassword\"",
+     "public.\"VerificationToken\"",
+     "public.\"VerifiedEmail\"",
+     "public.\"VerifiedNumber\"",
+     "public.\"VideoCallGuest\"",
+     "public.\"Watchlist\"",
+     "public.\"WatchlistAudit\"",
+     "public.\"WatchlistEventAudit\"",
+     "public.\"Webhook\"",
+     "public.\"WebhookScheduledTriggers\"",
+     "public.\"WorkspacePlatform\"",
+     "public.\"WrongAssignmentReport\"",
+     "public.\"_PlatformOAuthClientToUser\"",
+     "public._user_eventtype",
+     "public.avatars",
+     "public.users"
+    ],
+    "tables_without_rls_high": [],
+    "tables_without_rls_warn": [],
+    "tables_without_rls_info": [
+     "public.\"AccessCode\"",
+     "public.\"AccessToken\"",
+     "public.\"Account\"",
+     "public.\"Agent\"",
+     "public.\"ApiKey\"",
+     "public.\"App\"",
+     "public.\"AssignmentReason\"",
+     "public.\"Attendee\"",
+     "public.\"Attribute\"",
+     "public.\"AttributeOption\"",
+     "public.\"AttributeSyncFieldMapping\"",
+     "public.\"AttributeSyncRule\"",
+     "public.\"AttributeToUser\"",
+     "public.\"AuditActor\"",
+     "public.\"Availability\"",
+     "public.\"Booking\"",
+     "public.\"BookingAudit\"",
+     "public.\"BookingDenormalized\"",
+     "public.\"BookingInternalNote\"",
+     "public.\"BookingReference\"",
+     "public.\"BookingReport\"",
+     "public.\"BookingSeat\"",
+     "public.\"CalAiPhoneNumber\"",
+     "public.\"CalVideoSettings\"",
+     "public.\"CalendarCache\"",
+     "public.\"CalendarCacheEvent\"",
+     "public.\"Credential\"",
+     "public.\"CreditBalance\"",
+     "public.\"CreditExpenseLog\"",
+     "public.\"CreditPurchaseLog\"",
+     "public.\"DSyncData\"",
+     "public.\"DSyncTeamGroupMapping\"",
+     "public.\"DelegationCredential\"",
+     "public.\"Deployment\"",
+     "public.\"DestinationCalendar\"",
+     "public.\"EventType\"",
+     "public.\"EventTypeCustomInput\"",
+     "public.\"EventTypeTranslation\"",
+     "public.\"Feature\"",
+     "public.\"Feedback\"",
+     "public.\"FilterSegment\"",
+     "public.\"HashedLink\"",
+     "public.\"HolidayCache\"",
+     "public.\"Host\"",
+     "public.\"HostGroup\"",
+     "public.\"HostLocation\"",
+     "public.\"InstantMeetingToken\"",
+     "public.\"IntegrationAttributeSync\"",
+     "public.\"InternalNotePreset\"",
+     "public.\"ManagedOrganization\"",
+     "public.\"Membership\"",
+     "public.\"MonthlyProration\"",
+     "public.\"NotificationsSubscriptions\"",
+     "public.\"OAuthClient\"",
+     "public.\"OrganizationBilling\"",
+     "public.\"OrganizationOnboarding\"",
+     "public.\"OrganizationSettings\"",
+     "public.\"OutOfOfficeEntry\"",
+     "public.\"OutOfOfficeReason\"",
+     "public.\"Payment\"",
+     "public.\"PlatformAuthorizationToken\"",
+     "public.\"PlatformBilling\"",
+     "public.\"PlatformOAuthClient\"",
+     "public.\"Profile\"",
+     "public.\"RateLimit\"",
+     "public.\"RefreshToken\"",
+     "public.\"ReminderMail\"",
+     "public.\"ResetPasswordRequest\"",
+     "public.\"Role\"",
+     "public.\"RolePermission\"",
+     "public.\"Schedule\"",
+     "public.\"SeatChangeLog\"",
+     "public.\"SecondaryEmail\"",
+     "public.\"SelectedCalendar\"",
+     "public.\"SelectedSlots\"",
+     "public.\"Session\"",
+     "public.\"Task\"",
+     "public.\"Team\"",
+     "public.\"TeamBilling\"",
+     "public.\"TeamFeatures\"",
+     "public.\"TempOrgRedirect\"",
+     "public.\"Tracking\"",
+     "public.\"TravelSchedule\"",
+     "public.\"UserFeatures\"",
+     "public.\"UserFilterSegmentPreference\"",
+     "public.\"UserHolidaySettings\"",
+     "public.\"UserPassword\"",
+     "public.\"VerificationToken\"",
+     "public.\"VerifiedEmail\"",
+     "public.\"VerifiedNumber\"",
+     "public.\"VideoCallGuest\"",
+     "public.\"Watchlist\"",
+     "public.\"WatchlistAudit\"",
+     "public.\"WatchlistEventAudit\"",
+     "public.\"Webhook\"",
+     "public.\"WebhookScheduledTriggers\"",
+     "public.\"WorkspacePlatform\"",
+     "public.\"WrongAssignmentReport\"",
+     "public.\"_PlatformOAuthClientToUser\"",
+     "public._user_eventtype",
+     "public.avatars",
+     "public.users"
+    ],
+    "rls_enabled_zero_policies": [],
+    "unconditional_policies": [],
+    "unconditional_write_policies": [],
+    "unconditional_select_policies": [],
+    "table_owner_rls_bypass": [],
+    "security_definer_views_bypassing_rls": []
+   }
+  },
+  {
+   "code": "A2_GRANT_EXPOSURE",
+   "title": "Grant exposure per principal (PUBLIC + audited roles)",
+   "status": "OK",
+   "summary": {
+    "PUBLIC": {
+     "select": 0,
+     "write_tables": 0,
+     "unguarded_writes": 0,
+     "rls_bypass_tables": 0,
+     "elevated_capability_tables": 0,
+     "schema_create": 0,
+     "default_acls": 0,
+     "privileged_attributes": [],
+     "set_role_escalations": 0
+    }
+   },
+   "findings": {
+    "PUBLIC": {
+     "reach": {
+      "SELECT": 0,
+      "INSERT": 0,
+      "UPDATE": 0,
+      "DELETE": 0,
+      "TRUNCATE": 0,
+      "REFERENCES": 0,
+      "TRIGGER": 0,
+      "MAINTAIN": 0
+     },
+     "sequence_usage_or_update": [],
+     "rls_bypassing_privileges": [],
+     "elevated_table_capabilities": [],
+     "direct_writes": [],
+     "unguarded_writes": [],
+     "schema_create": [],
+     "default_acls": [],
+     "default_acl_table_writes": [],
+     "privileged_attributes": {},
+     "set_role_reachable": [],
+     "set_role_escalations": []
+    }
+   }
+  },
+  {
+   "code": "A3_SECDEF_HYGIENE",
+   "title": "SECURITY DEFINER hygiene and RPC exposure",
+   "status": "OK",
+   "summary": {
+    "security_definer_routines": 0,
+    "unsafe": 0,
+    "missing_search_path": 0,
+    "missing_trailing_pg_temp": 0,
+    "untrusted_writable_schema": 0,
+    "reachable_by_public_or_audited_role": 0,
+    "rpc_exposed_definers": 0,
+    "extension_definers_skipped": 0
+   },
+   "findings": {
+    "unsafe_definers": [],
+    "rpc_exposed_definers": []
+   }
+  },
+  {
+   "code": "A4_CASCADE_AND_TRIGGERS",
+   "title": "Cascading foreign keys and user triggers",
+   "status": "INFO",
+   "summary": {
+    "cascading_fks": 179,
+    "on_delete_cascade": 134,
+    "on_update_cascade": 179,
+    "set_null_or_default": 42,
+    "user_triggers": 7,
+    "security_definer_triggers": 0,
+    "invoker_triggers": 7,
+    "unknown_metadata_triggers": 0
+   },
+   "findings": {
+    "cascading_fks": [
+     {
+      "fk": "public.\"AccessCode\"/\"AccessCode_clientId_fkey\"",
+      "child": "public.\"AccessCode\"",
+      "parent": "public.\"OAuthClient\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AccessCode\"/\"AccessCode_teamId_fkey\"",
+      "child": "public.\"AccessCode\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AccessCode\"/\"AccessCode_userId_fkey\"",
+      "child": "public.\"AccessCode\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AccessToken\"/\"AccessToken_platformOAuthClientId_fkey\"",
+      "child": "public.\"AccessToken\"",
+      "parent": "public.\"PlatformOAuthClient\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AccessToken\"/\"AccessToken_userId_fkey\"",
+      "child": "public.\"AccessToken\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Account\"/\"Account_userId_fkey\"",
+      "child": "public.\"Account\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Agent\"/\"Agent_teamId_fkey\"",
+      "child": "public.\"Agent\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Agent\"/\"Agent_userId_fkey\"",
+      "child": "public.\"Agent\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"ApiKey\"/\"ApiKey_appId_fkey\"",
+      "child": "public.\"ApiKey\"",
+      "parent": "public.\"App\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"ApiKey\"/\"ApiKey_teamId_fkey\"",
+      "child": "public.\"ApiKey\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"ApiKey\"/\"ApiKey_userId_fkey\"",
+      "child": "public.\"ApiKey\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AssignmentReason\"/\"AssignmentReason_bookingId_fkey\"",
+      "child": "public.\"AssignmentReason\"",
+      "parent": "public.\"Booking\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Attendee\"/\"Attendee_bookingId_fkey\"",
+      "child": "public.\"Attendee\"",
+      "parent": "public.\"Booking\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Attribute\"/\"Attribute_teamId_fkey\"",
+      "child": "public.\"Attribute\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AttributeOption\"/\"AttributeOption_attributeId_fkey\"",
+      "child": "public.\"AttributeOption\"",
+      "parent": "public.\"Attribute\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AttributeSyncFieldMapping\"/\"AttributeSyncFieldMapping_attributeId_fkey\"",
+      "child": "public.\"AttributeSyncFieldMapping\"",
+      "parent": "public.\"Attribute\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AttributeSyncFieldMapping\"/\"AttributeSyncFieldMapping_integrationAttributeSyncId_fkey\"",
+      "child": "public.\"AttributeSyncFieldMapping\"",
+      "parent": "public.\"IntegrationAttributeSync\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AttributeSyncRule\"/\"AttributeSyncRule_integrationAttributeSyncId_fkey\"",
+      "child": "public.\"AttributeSyncRule\"",
+      "parent": "public.\"IntegrationAttributeSync\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AttributeToUser\"/\"AttributeToUser_attributeOptionId_fkey\"",
+      "child": "public.\"AttributeToUser\"",
+      "parent": "public.\"AttributeOption\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AttributeToUser\"/\"AttributeToUser_createdByDSyncId_fkey\"",
+      "child": "public.\"AttributeToUser\"",
+      "parent": "public.\"DSyncData\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AttributeToUser\"/\"AttributeToUser_createdById_fkey\"",
+      "child": "public.\"AttributeToUser\"",
+      "parent": "public.users",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AttributeToUser\"/\"AttributeToUser_memberId_fkey\"",
+      "child": "public.\"AttributeToUser\"",
+      "parent": "public.\"Membership\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AttributeToUser\"/\"AttributeToUser_updatedByDSyncId_fkey\"",
+      "child": "public.\"AttributeToUser\"",
+      "parent": "public.\"DSyncData\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"AttributeToUser\"/\"AttributeToUser_updatedById_fkey\"",
+      "child": "public.\"AttributeToUser\"",
+      "parent": "public.users",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Availability\"/\"Availability_eventTypeId_fkey\"",
+      "child": "public.\"Availability\"",
+      "parent": "public.\"EventType\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Availability\"/\"Availability_scheduleId_fkey\"",
+      "child": "public.\"Availability\"",
+      "parent": "public.\"Schedule\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Availability\"/\"Availability_userId_fkey\"",
+      "child": "public.\"Availability\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Booking\"/\"Booking_destinationCalendarId_fkey\"",
+      "child": "public.\"Booking\"",
+      "parent": "public.\"DestinationCalendar\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Booking\"/\"Booking_eventTypeId_fkey\"",
+      "child": "public.\"Booking\"",
+      "parent": "public.\"EventType\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Booking\"/\"Booking_reassignById_fkey\"",
+      "child": "public.\"Booking\"",
+      "parent": "public.users",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Booking\"/\"Booking_userId_fkey\"",
+      "child": "public.\"Booking\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"BookingAudit\"/\"BookingAudit_actorId_fkey\"",
+      "child": "public.\"BookingAudit\"",
+      "parent": "public.\"AuditActor\"",
+      "on_delete": "RESTRICT",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"BookingInternalNote\"/\"BookingInternalNote_bookingId_fkey\"",
+      "child": "public.\"BookingInternalNote\"",
+      "parent": "public.\"Booking\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"BookingInternalNote\"/\"BookingInternalNote_createdById_fkey\"",
+      "child": "public.\"BookingInternalNote\"",
+      "parent": "public.users",
+      "on_delete": "RESTRICT",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"BookingInternalNote\"/\"BookingInternalNote_notePresetId_fkey\"",
+      "child": "public.\"BookingInternalNote\"",
+      "parent": "public.\"InternalNotePreset\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"BookingReference\"/\"BookingReference_bookingId_fkey\"",
+      "child": "public.\"BookingReference\"",
+      "parent": "public.\"Booking\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"BookingReference\"/\"BookingReference_credentialId_fkey\"",
+      "child": "public.\"BookingReference\"",
+      "parent": "public.\"Credential\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"BookingReference\"/\"BookingReference_delegationCredentialId_fkey\"",
+      "child": "public.\"BookingReference\"",
+      "parent": "public.\"DelegationCredential\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"BookingReport\"/\"BookingReport_bookingUid_fkey\"",
+      "child": "public.\"BookingReport\"",
+      "parent": "public.\"Booking\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"BookingReport\"/\"BookingReport_globalWatchlistId_fkey\"",
+      "child": "public.\"BookingReport\"",
+      "parent": "public.\"Watchlist\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"BookingReport\"/\"BookingReport_organizationId_fkey\"",
+      "child": "public.\"BookingReport\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"BookingReport\"/\"BookingReport_reportedById_fkey\"",
+      "child": "public.\"BookingReport\"",
+      "parent": "public.users",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"BookingReport\"/\"BookingReport_watchlistId_fkey\"",
+      "child": "public.\"BookingReport\"",
+      "parent": "public.\"Watchlist\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"BookingSeat\"/\"BookingSeat_attendeeId_fkey\"",
+      "child": "public.\"BookingSeat\"",
+      "parent": "public.\"Attendee\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"BookingSeat\"/\"BookingSeat_bookingId_fkey\"",
+      "child": "public.\"BookingSeat\"",
+      "parent": "public.\"Booking\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"CalAiPhoneNumber\"/\"CalAiPhoneNumber_inboundAgentId_fkey\"",
+      "child": "public.\"CalAiPhoneNumber\"",
+      "parent": "public.\"Agent\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"CalAiPhoneNumber\"/\"CalAiPhoneNumber_outboundAgentId_fkey\"",
+      "child": "public.\"CalAiPhoneNumber\"",
+      "parent": "public.\"Agent\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"CalAiPhoneNumber\"/\"CalAiPhoneNumber_teamId_fkey\"",
+      "child": "public.\"CalAiPhoneNumber\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"CalAiPhoneNumber\"/\"CalAiPhoneNumber_userId_fkey\"",
+      "child": "public.\"CalAiPhoneNumber\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"CalVideoSettings\"/\"CalVideoSettings_eventTypeId_fkey\"",
+      "child": "public.\"CalVideoSettings\"",
+      "parent": "public.\"EventType\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"CalendarCache\"/\"CalendarCache_credentialId_fkey\"",
+      "child": "public.\"CalendarCache\"",
+      "parent": "public.\"Credential\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"CalendarCacheEvent\"/\"CalendarCacheEvent_selectedCalendarId_fkey\"",
+      "child": "public.\"CalendarCacheEvent\"",
+      "parent": "public.\"SelectedCalendar\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Credential\"/\"Credential_appId_fkey\"",
+      "child": "public.\"Credential\"",
+      "parent": "public.\"App\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Credential\"/\"Credential_delegationCredentialId_fkey\"",
+      "child": "public.\"Credential\"",
+      "parent": "public.\"DelegationCredential\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Credential\"/\"Credential_teamId_fkey\"",
+      "child": "public.\"Credential\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Credential\"/\"Credential_userId_fkey\"",
+      "child": "public.\"Credential\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"CreditBalance\"/\"CreditBalance_teamId_fkey\"",
+      "child": "public.\"CreditBalance\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"CreditBalance\"/\"CreditBalance_userId_fkey\"",
+      "child": "public.\"CreditBalance\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"CreditExpenseLog\"/\"CreditExpenseLog_bookingUid_fkey\"",
+      "child": "public.\"CreditExpenseLog\"",
+      "parent": "public.\"Booking\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"CreditExpenseLog\"/\"CreditExpenseLog_creditBalanceId_fkey\"",
+      "child": "public.\"CreditExpenseLog\"",
+      "parent": "public.\"CreditBalance\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"CreditPurchaseLog\"/\"CreditPurchaseLog_creditBalanceId_fkey\"",
+      "child": "public.\"CreditPurchaseLog\"",
+      "parent": "public.\"CreditBalance\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"DSyncData\"/\"DSyncData_organizationId_fkey\"",
+      "child": "public.\"DSyncData\"",
+      "parent": "public.\"OrganizationSettings\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"DSyncTeamGroupMapping\"/\"DSyncTeamGroupMapping_directoryId_fkey\"",
+      "child": "public.\"DSyncTeamGroupMapping\"",
+      "parent": "public.\"DSyncData\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"DSyncTeamGroupMapping\"/\"DSyncTeamGroupMapping_teamId_fkey\"",
+      "child": "public.\"DSyncTeamGroupMapping\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"DelegationCredential\"/\"DelegationCredential_organizationId_fkey\"",
+      "child": "public.\"DelegationCredential\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"DelegationCredential\"/\"DelegationCredential_workspacePlatformId_fkey\"",
+      "child": "public.\"DelegationCredential\"",
+      "parent": "public.\"WorkspacePlatform\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"DestinationCalendar\"/\"DestinationCalendar_credentialId_fkey\"",
+      "child": "public.\"DestinationCalendar\"",
+      "parent": "public.\"Credential\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"DestinationCalendar\"/\"DestinationCalendar_delegationCredentialId_fkey\"",
+      "child": "public.\"DestinationCalendar\"",
+      "parent": "public.\"DelegationCredential\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"DestinationCalendar\"/\"DestinationCalendar_eventTypeId_fkey\"",
+      "child": "public.\"DestinationCalendar\"",
+      "parent": "public.\"EventType\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"DestinationCalendar\"/\"DestinationCalendar_userId_fkey\"",
+      "child": "public.\"DestinationCalendar\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EventType\"/\"EventType_instantMeetingScheduleId_fkey\"",
+      "child": "public.\"EventType\"",
+      "parent": "public.\"Schedule\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EventType\"/\"EventType_parentId_fkey\"",
+      "child": "public.\"EventType\"",
+      "parent": "public.\"EventType\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EventType\"/\"EventType_profileId_fkey\"",
+      "child": "public.\"EventType\"",
+      "parent": "public.\"Profile\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EventType\"/\"EventType_restrictionScheduleId_fkey\"",
+      "child": "public.\"EventType\"",
+      "parent": "public.\"Schedule\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EventType\"/\"EventType_scheduleId_fkey\"",
+      "child": "public.\"EventType\"",
+      "parent": "public.\"Schedule\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EventType\"/\"EventType_secondaryEmailId_fkey\"",
+      "child": "public.\"EventType\"",
+      "parent": "public.\"SecondaryEmail\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EventType\"/\"EventType_teamId_fkey\"",
+      "child": "public.\"EventType\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EventType\"/\"EventType_userId_fkey\"",
+      "child": "public.\"EventType\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EventTypeCustomInput\"/\"EventTypeCustomInput_eventTypeId_fkey\"",
+      "child": "public.\"EventTypeCustomInput\"",
+      "parent": "public.\"EventType\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EventTypeTranslation\"/\"EventTypeTranslation_createdBy_fkey\"",
+      "child": "public.\"EventTypeTranslation\"",
+      "parent": "public.users",
+      "on_delete": "RESTRICT",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EventTypeTranslation\"/\"EventTypeTranslation_eventTypeId_fkey\"",
+      "child": "public.\"EventTypeTranslation\"",
+      "parent": "public.\"EventType\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"EventTypeTranslation\"/\"EventTypeTranslation_updatedBy_fkey\"",
+      "child": "public.\"EventTypeTranslation\"",
+      "parent": "public.users",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Feedback\"/\"Feedback_userId_fkey\"",
+      "child": "public.\"Feedback\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"FilterSegment\"/\"FilterSegment_teamId_fkey\"",
+      "child": "public.\"FilterSegment\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"FilterSegment\"/\"FilterSegment_userId_fkey\"",
+      "child": "public.\"FilterSegment\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"HashedLink\"/\"HashedLink_eventTypeId_fkey\"",
+      "child": "public.\"HashedLink\"",
+      "parent": "public.\"EventType\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Host\"/\"Host_eventTypeId_fkey\"",
+      "child": "public.\"Host\"",
+      "parent": "public.\"EventType\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Host\"/\"Host_groupId_fkey\"",
+      "child": "public.\"Host\"",
+      "parent": "public.\"HostGroup\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Host\"/\"Host_memberId_fkey\"",
+      "child": "public.\"Host\"",
+      "parent": "public.\"Membership\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Host\"/\"Host_scheduleId_fkey\"",
+      "child": "public.\"Host\"",
+      "parent": "public.\"Schedule\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Host\"/\"Host_userId_fkey\"",
+      "child": "public.\"Host\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"HostGroup\"/\"HostGroup_eventTypeId_fkey\"",
+      "child": "public.\"HostGroup\"",
+      "parent": "public.\"EventType\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"HostLocation\"/\"HostLocation_credentialId_fkey\"",
+      "child": "public.\"HostLocation\"",
+      "parent": "public.\"Credential\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"HostLocation\"/\"HostLocation_userId_eventTypeId_fkey\"",
+      "child": "public.\"HostLocation\"",
+      "parent": "public.\"Host\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"InstantMeetingToken\"/\"InstantMeetingToken_bookingId_fkey\"",
+      "child": "public.\"InstantMeetingToken\"",
+      "parent": "public.\"Booking\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"InstantMeetingToken\"/\"InstantMeetingToken_teamId_fkey\"",
+      "child": "public.\"InstantMeetingToken\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"IntegrationAttributeSync\"/\"IntegrationAttributeSync_credentialId_fkey\"",
+      "child": "public.\"IntegrationAttributeSync\"",
+      "parent": "public.\"Credential\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"IntegrationAttributeSync\"/\"IntegrationAttributeSync_organizationId_fkey\"",
+      "child": "public.\"IntegrationAttributeSync\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"InternalNotePreset\"/\"InternalNotePreset_teamId_fkey\"",
+      "child": "public.\"InternalNotePreset\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"ManagedOrganization\"/\"ManagedOrganization_managedOrganizationId_fkey\"",
+      "child": "public.\"ManagedOrganization\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"ManagedOrganization\"/\"ManagedOrganization_managerOrganizationId_fkey\"",
+      "child": "public.\"ManagedOrganization\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Membership\"/\"Membership_customRoleId_fkey\"",
+      "child": "public.\"Membership\"",
+      "parent": "public.\"Role\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Membership\"/\"Membership_teamId_fkey\"",
+      "child": "public.\"Membership\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Membership\"/\"Membership_userId_fkey\"",
+      "child": "public.\"Membership\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"MonthlyProration\"/\"MonthlyProration_organizationBillingId_fkey\"",
+      "child": "public.\"MonthlyProration\"",
+      "parent": "public.\"OrganizationBilling\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"MonthlyProration\"/\"MonthlyProration_teamBillingId_fkey\"",
+      "child": "public.\"MonthlyProration\"",
+      "parent": "public.\"TeamBilling\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"MonthlyProration\"/\"MonthlyProration_teamId_fkey\"",
+      "child": "public.\"MonthlyProration\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"NotificationsSubscriptions\"/\"NotificationsSubscriptions_userId_fkey\"",
+      "child": "public.\"NotificationsSubscriptions\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OAuthClient\"/\"OAuthClient_userId_fkey\"",
+      "child": "public.\"OAuthClient\"",
+      "parent": "public.users",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OrganizationBilling\"/\"OrganizationBilling_teamId_fkey\"",
+      "child": "public.\"OrganizationBilling\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OrganizationOnboarding\"/\"OrganizationOnboarding_createdById_fkey\"",
+      "child": "public.\"OrganizationOnboarding\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OrganizationOnboarding\"/\"OrganizationOnboarding_organizationId_fkey\"",
+      "child": "public.\"OrganizationOnboarding\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OrganizationSettings\"/\"OrganizationSettings_organizationId_fkey\"",
+      "child": "public.\"OrganizationSettings\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OutOfOfficeEntry\"/\"OutOfOfficeEntry_reasonId_fkey\"",
+      "child": "public.\"OutOfOfficeEntry\"",
+      "parent": "public.\"OutOfOfficeReason\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OutOfOfficeEntry\"/\"OutOfOfficeEntry_toUserId_fkey\"",
+      "child": "public.\"OutOfOfficeEntry\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OutOfOfficeEntry\"/\"OutOfOfficeEntry_userId_fkey\"",
+      "child": "public.\"OutOfOfficeEntry\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"OutOfOfficeReason\"/\"OutOfOfficeReason_userId_fkey\"",
+      "child": "public.\"OutOfOfficeReason\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Payment\"/\"Payment_appId_fkey\"",
+      "child": "public.\"Payment\"",
+      "parent": "public.\"App\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Payment\"/\"Payment_bookingId_fkey\"",
+      "child": "public.\"Payment\"",
+      "parent": "public.\"Booking\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"PlatformAuthorizationToken\"/\"PlatformAuthorizationToken_platformOAuthClientId_fkey\"",
+      "child": "public.\"PlatformAuthorizationToken\"",
+      "parent": "public.\"PlatformOAuthClient\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"PlatformAuthorizationToken\"/\"PlatformAuthorizationToken_userId_fkey\"",
+      "child": "public.\"PlatformAuthorizationToken\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"PlatformBilling\"/\"PlatformBilling_id_fkey\"",
+      "child": "public.\"PlatformBilling\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"PlatformBilling\"/\"PlatformBilling_managerBillingId_fkey\"",
+      "child": "public.\"PlatformBilling\"",
+      "parent": "public.\"PlatformBilling\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"PlatformOAuthClient\"/\"PlatformOAuthClient_organizationId_fkey\"",
+      "child": "public.\"PlatformOAuthClient\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Profile\"/\"Profile_organizationId_fkey\"",
+      "child": "public.\"Profile\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Profile\"/\"Profile_userId_fkey\"",
+      "child": "public.\"Profile\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"RateLimit\"/\"RateLimit_apiKeyId_fkey\"",
+      "child": "public.\"RateLimit\"",
+      "parent": "public.\"ApiKey\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"RefreshToken\"/\"RefreshToken_platformOAuthClientId_fkey\"",
+      "child": "public.\"RefreshToken\"",
+      "parent": "public.\"PlatformOAuthClient\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"RefreshToken\"/\"RefreshToken_userId_fkey\"",
+      "child": "public.\"RefreshToken\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Role\"/\"Role_teamId_fkey\"",
+      "child": "public.\"Role\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"RolePermission\"/\"RolePermission_roleId_fkey\"",
+      "child": "public.\"RolePermission\"",
+      "parent": "public.\"Role\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Schedule\"/\"Schedule_userId_fkey\"",
+      "child": "public.\"Schedule\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"SeatChangeLog\"/\"SeatChangeLog_organizationBillingId_fkey\"",
+      "child": "public.\"SeatChangeLog\"",
+      "parent": "public.\"OrganizationBilling\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"SeatChangeLog\"/\"SeatChangeLog_processedInProrationId_fkey\"",
+      "child": "public.\"SeatChangeLog\"",
+      "parent": "public.\"MonthlyProration\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"SeatChangeLog\"/\"SeatChangeLog_teamBillingId_fkey\"",
+      "child": "public.\"SeatChangeLog\"",
+      "parent": "public.\"TeamBilling\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"SeatChangeLog\"/\"SeatChangeLog_teamId_fkey\"",
+      "child": "public.\"SeatChangeLog\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"SecondaryEmail\"/\"SecondaryEmail_userId_fkey\"",
+      "child": "public.\"SecondaryEmail\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"SelectedCalendar\"/\"SelectedCalendar_credentialId_fkey\"",
+      "child": "public.\"SelectedCalendar\"",
+      "parent": "public.\"Credential\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"SelectedCalendar\"/\"SelectedCalendar_delegationCredentialId_fkey\"",
+      "child": "public.\"SelectedCalendar\"",
+      "parent": "public.\"DelegationCredential\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"SelectedCalendar\"/\"SelectedCalendar_eventTypeId_fkey\"",
+      "child": "public.\"SelectedCalendar\"",
+      "parent": "public.\"EventType\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"SelectedCalendar\"/\"SelectedCalendar_userId_fkey\"",
+      "child": "public.\"SelectedCalendar\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Session\"/\"Session_userId_fkey\"",
+      "child": "public.\"Session\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Team\"/\"Team_createdByOAuthClientId_fkey\"",
+      "child": "public.\"Team\"",
+      "parent": "public.\"PlatformOAuthClient\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Team\"/\"Team_parentId_fkey\"",
+      "child": "public.\"Team\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"TeamBilling\"/\"TeamBilling_teamId_fkey\"",
+      "child": "public.\"TeamBilling\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"TeamFeatures\"/\"TeamFeatures_featureId_fkey\"",
+      "child": "public.\"TeamFeatures\"",
+      "parent": "public.\"Feature\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"TeamFeatures\"/\"TeamFeatures_teamId_fkey\"",
+      "child": "public.\"TeamFeatures\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Tracking\"/\"Tracking_bookingId_fkey\"",
+      "child": "public.\"Tracking\"",
+      "parent": "public.\"Booking\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"TravelSchedule\"/\"TravelSchedule_userId_fkey\"",
+      "child": "public.\"TravelSchedule\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"UserFeatures\"/\"UserFeatures_featureId_fkey\"",
+      "child": "public.\"UserFeatures\"",
+      "parent": "public.\"Feature\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"UserFeatures\"/\"UserFeatures_userId_fkey\"",
+      "child": "public.\"UserFeatures\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"UserFilterSegmentPreference\"/\"UserFilterSegmentPreference_segmentId_fkey\"",
+      "child": "public.\"UserFilterSegmentPreference\"",
+      "parent": "public.\"FilterSegment\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"UserFilterSegmentPreference\"/\"UserFilterSegmentPreference_userId_fkey\"",
+      "child": "public.\"UserFilterSegmentPreference\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"UserHolidaySettings\"/\"UserHolidaySettings_userId_fkey\"",
+      "child": "public.\"UserHolidaySettings\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"UserPassword\"/\"UserPassword_userId_fkey\"",
+      "child": "public.\"UserPassword\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"VerificationToken\"/\"VerificationToken_secondaryEmailId_fkey\"",
+      "child": "public.\"VerificationToken\"",
+      "parent": "public.\"SecondaryEmail\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"VerificationToken\"/\"VerificationToken_teamId_fkey\"",
+      "child": "public.\"VerificationToken\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"VerifiedEmail\"/\"VerifiedEmail_teamId_fkey\"",
+      "child": "public.\"VerifiedEmail\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"VerifiedEmail\"/\"VerifiedEmail_userId_fkey\"",
+      "child": "public.\"VerifiedEmail\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"VerifiedNumber\"/\"VerifiedNumber_teamId_fkey\"",
+      "child": "public.\"VerifiedNumber\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"VerifiedNumber\"/\"VerifiedNumber_userId_fkey\"",
+      "child": "public.\"VerifiedNumber\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"WatchlistAudit\"/\"WatchlistAudit_watchlistId_fkey\"",
+      "child": "public.\"WatchlistAudit\"",
+      "parent": "public.\"Watchlist\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Webhook\"/\"Webhook_appId_fkey\"",
+      "child": "public.\"Webhook\"",
+      "parent": "public.\"App\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Webhook\"/\"Webhook_eventTypeId_fkey\"",
+      "child": "public.\"Webhook\"",
+      "parent": "public.\"EventType\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Webhook\"/\"Webhook_platformOAuthClientId_fkey\"",
+      "child": "public.\"Webhook\"",
+      "parent": "public.\"PlatformOAuthClient\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Webhook\"/\"Webhook_teamId_fkey\"",
+      "child": "public.\"Webhook\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"Webhook\"/\"Webhook_userId_fkey\"",
+      "child": "public.\"Webhook\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"WebhookScheduledTriggers\"/\"WebhookScheduledTriggers_bookingId_fkey\"",
+      "child": "public.\"WebhookScheduledTriggers\"",
+      "parent": "public.\"Booking\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"WebhookScheduledTriggers\"/\"WebhookScheduledTriggers_webhookId_fkey\"",
+      "child": "public.\"WebhookScheduledTriggers\"",
+      "parent": "public.\"Webhook\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"WrongAssignmentReport\"/\"WrongAssignmentReport_bookingUid_fkey\"",
+      "child": "public.\"WrongAssignmentReport\"",
+      "parent": "public.\"Booking\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"WrongAssignmentReport\"/\"WrongAssignmentReport_reportedById_fkey\"",
+      "child": "public.\"WrongAssignmentReport\"",
+      "parent": "public.users",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"WrongAssignmentReport\"/\"WrongAssignmentReport_reviewedById_fkey\"",
+      "child": "public.\"WrongAssignmentReport\"",
+      "parent": "public.users",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"WrongAssignmentReport\"/\"WrongAssignmentReport_teamId_fkey\"",
+      "child": "public.\"WrongAssignmentReport\"",
+      "parent": "public.\"Team\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"_PlatformOAuthClientToUser\"/\"_PlatformOAuthClientToUser_A_fkey\"",
+      "child": "public.\"_PlatformOAuthClientToUser\"",
+      "parent": "public.\"PlatformOAuthClient\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.\"_PlatformOAuthClientToUser\"/\"_PlatformOAuthClientToUser_B_fkey\"",
+      "child": "public.\"_PlatformOAuthClientToUser\"",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public._user_eventtype/\"_user_eventtype_A_fkey\"",
+      "child": "public._user_eventtype",
+      "parent": "public.\"EventType\"",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public._user_eventtype/\"_user_eventtype_B_fkey\"",
+      "child": "public._user_eventtype",
+      "parent": "public.users",
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.users/\"users_movedToProfileId_fkey\"",
+      "child": "public.users",
+      "parent": "public.\"Profile\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     },
+     {
+      "fk": "public.users/\"users_organizationId_fkey\"",
+      "child": "public.users",
+      "parent": "public.\"Team\"",
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE"
+     }
+    ],
+    "user_triggers": [
+     {
+      "trigger": "public.\"Booking\"/booking_denorm_booking_delete_trigger",
+      "relation": "public.\"Booking\"",
+      "function": "public.trigger_delete_booking_time_status_denormalized()",
+      "events": [
+       "DELETE"
+      ],
+      "enabled": "O",
+      "function_metadata_known": true,
+      "security_definer": false
+     },
+     {
+      "trigger": "public.\"Booking\"/booking_denorm_booking_insert_update_trigger",
+      "relation": "public.\"Booking\"",
+      "function": "public.trigger_refresh_booking_time_status_denormalized()",
+      "events": [
+       "INSERT",
+       "UPDATE"
+      ],
+      "enabled": "O",
+      "function_metadata_known": true,
+      "security_definer": false
+     },
+     {
+      "trigger": "public.\"EventType\"/booking_denorm_event_type_length_update_trigger",
+      "relation": "public.\"EventType\"",
+      "function": "public.refresh_booking_time_status_length()",
+      "events": [
+       "UPDATE"
+      ],
+      "enabled": "O",
+      "function_metadata_known": true,
+      "security_definer": false
+     },
+     {
+      "trigger": "public.\"EventType\"/booking_denorm_event_type_parent_id_update_trigger",
+      "relation": "public.\"EventType\"",
+      "function": "public.refresh_booking_time_status_parent_id()",
+      "events": [
+       "UPDATE"
+      ],
+      "enabled": "O",
+      "function_metadata_known": true,
+      "security_definer": false
+     },
+     {
+      "trigger": "public.\"EventType\"/booking_denorm_event_type_team_id_update_trigger",
+      "relation": "public.\"EventType\"",
+      "function": "public.refresh_booking_time_status_team_id()",
+      "events": [
+       "UPDATE"
+      ],
+      "enabled": "O",
+      "function_metadata_known": true,
+      "security_definer": false
+     },
+     {
+      "trigger": "public.\"Membership\"/membership_role_change_trigger",
+      "relation": "public.\"Membership\"",
+      "function": "public.update_membership_custom_role()",
+      "events": [
+       "INSERT",
+       "UPDATE"
+      ],
+      "enabled": "O",
+      "function_metadata_known": true,
+      "security_definer": false
+     },
+     {
+      "trigger": "public.users/booking_denorm_user_update_trigger",
+      "relation": "public.users",
+      "function": "public.trigger_refresh_booking_time_status_denormalized_user()",
+      "events": [
+       "UPDATE"
+      ],
+      "enabled": "O",
+      "function_metadata_known": true,
+      "security_definer": false
+     }
+    ]
+   }
+  }
+ ]
+}
