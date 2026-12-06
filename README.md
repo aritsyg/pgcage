@@ -50,18 +50,20 @@ PGCAGE_AUDITOR_DSN=postgres://... uv run pgcage audit --role app_agent --json-ou
 ```bash
 # Cloud-safe default: enrolls operational tables with PKs, auto-masks PII columns,
 # splits agent (.pgcage/, 0700) and approver ($XDG_STATE_HOME/pgcage/, 0700) credentials,
-# never writes your admin DSN to disk, wires Claude Code / MCP, and launches the Review UI
-uv run pgcage phantom up --dsn "$DATABASE_URL" --claude
+# never writes your admin DSN to disk, and launches the Review UI
+uv run pgcage phantom up --dsn "$DATABASE_URL"
 
 # Self-hosted Postgres: explicitly apply database-wide S4 PUBLIC utility hardening
-uv run pgcage phantom up --dsn "$DATABASE_URL" --harden-s4 --yes --claude
+uv run pgcage phantom up --dsn "$DATABASE_URL" --harden-s4 --yes
 
 # Clean teardown (add --uninstall --dsn "$DATABASE_URL" to drop cage roles & schemas)
 uv run pgcage phantom down
 ```
 
-- **AI agents (Claude Code, Cursor, MCP):** `pgcage phantom mcp` exposes `phantom_draft` (zero-lock execute → diff → rollback in `<100 ms`), `phantom_sql`, `phantom_preview`, `phantom_propose`, and `phantom_undo`. Even if an agent opens raw `psql` with its credentials, PostgreSQL aborts `COMMIT` (`25P99`).
-- **Human on-call hotfixes:** `pgcage phantom run` and `pgcage phantom repl` run ad-hoc `UPDATE`/`DELETE`/`MERGE` fixes against live state and route the DB-evaluated Before/After diff to peer review with drift-safe Undo.
+**Harness-agnostic — works with every agent stack (zero vendor lock-in):**
+- **CLI / Bash (works in Claude Code, Codex CLI, OpenCode, Cursor, Devin, or human on-call — zero MCP config):** `uv run pgcage phantom run --propose --summary "Void duplicate Nov-14 invoices" --sql "UPDATE ..."` (auto-reads `.pgcage/`; or open `pgcage phantom repl` / raw `psql` — PostgreSQL still enforces `25P99`).
+- **Standard MCP (optional, for IDE & MCP clients):** `pgcage phantom mcp --connection-file .pgcage/agent-conn.json --token-file .pgcage/agent.token` (exposes zero-lock `phantom_draft`, `phantom_sql`, `phantom_preview`, `phantom_propose`, `phantom_undo`; pass `--mcp-file .mcp.json` or `--mcp-file .cursor/mcp.json` to `phantom up` to write it automatically).
+- **Direct PostgreSQL drivers (production backend agents — zero MCP):** Python (`psycopg`), TypeScript (`pg`), and Go (`pgx/v5`) services connect directly to Postgres through the exact same uncommittable roles and `*_v1` SQL entrypoints (including PgBouncer).
 - **Production split custody:** Run `pgcage phantom mcp`, `pgcage phantom ui`, and `pgcage phantom worker` under separate OS users/pods using distinct PostgreSQL roles (`<prefix>_phantom_*`, `<prefix>_exec`, `<prefix>_approver`, `<prefix>_worker`).
 
 ### Stage 2 → Stage 3: Promote a proven draft into deterministic autonomy

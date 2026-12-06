@@ -134,5 +134,18 @@ def test_promote_live_stage2_draft_to_stage3_spec(tmp_path: Path) -> None:
             spec = load_spec(out_toml)
             assert "credit_duplicate_invoice" in spec.verbs
             assert spec.delegation_enabled is True
+
+            # Verify CLI-first bash agent flow: `pgcage phantom run --state-dir ... --propose --summary` (zero raw DSN flags!)
+            with pytest.raises(SystemExit) as ei_run:
+                pgcage_cli.main([
+                    "phantom", "run",
+                    "--state-dir", str(agent_dir),
+                    "--sql", "UPDATE billing.accounts SET credit_cents = credit_cents + 1500 WHERE id = 2",
+                    "--try-commit",
+                    "--propose",
+                    "--summary", "CLI-first bash agent credit for Globex",
+                    "--json",
+                ])
+            assert ei_run.value.code == 0
         finally:
             handle.stop()

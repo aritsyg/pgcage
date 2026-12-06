@@ -3029,15 +3029,52 @@ def cmd_phantom_s4_sql(args: argparse.Namespace) -> int:
     return 0
 
 
+def _resolve_phantom_agent_creds(args: argparse.Namespace) -> tuple[str, str, str | None]:
+    """Resolve `(phantom_dsn, exec_dsn, token_file)` from --connection-file, explicit DSNs/env, or --state-dir."""
+    conn_file = getattr(args, "connection_file", None)
+    raw_dsn = getattr(args, "dsn", None)
+    raw_exec = getattr(args, "exec_dsn", None)
+    token_file = getattr(args, "token_file", None)
+    state_dir = getattr(args, "state_dir", None)
+
+    if conn_file:
+        if raw_dsn or raw_exec:
+            raise SystemExit("error: --connection-file is mutually exclusive with --dsn/--phantom-dsn and --exec-dsn")
+        from .phantom_quickstart import load_connection_file
+        try:
+            ph_dsn, ex_dsn = load_connection_file(conn_file)
+        except Exception as exc:
+            raise SystemExit(f"error: invalid --connection-file: {exc}") from None
+        return ph_dsn, ex_dsn, token_file
+
+    ph_dsn = raw_dsn or os.environ.get("PGCAGE_PHANTOM_DSN", "").strip()
+    ex_dsn = raw_exec or os.environ.get("PGCAGE_EXEC_DSN", "").strip()
+    if not ph_dsn and state_dir:
+        cand_conn = Path(state_dir) / "agent-conn.json"
+        if cand_conn.exists():
+            from .phantom_quickstart import load_connection_file
+            try:
+                ph_dsn, auto_ex = load_connection_file(cand_conn)
+            except Exception as exc:
+                raise SystemExit(f"error: invalid Quickstart connection file {cand_conn}: {exc}") from None
+            if not ex_dsn:
+                ex_dsn = auto_ex
+            if not token_file and not os.environ.get("PGCAGE_GRANT_TOKEN", "").strip():
+                cand_tok = Path(state_dir) / "agent.token"
+                if cand_tok.exists():
+                    token_file = str(cand_tok)
+    return ph_dsn, ex_dsn, token_file
+
+
 def cmd_phantom_run(args: argparse.Namespace) -> int:
-    dsn = args.dsn or os.environ.get("PGCAGE_PHANTOM_DSN", "").strip()
+    dsn, resolved_exec_dsn, resolved_token_file = _resolve_phantom_agent_creds(args)
     if not dsn:
-        raise SystemExit("error: pass --dsn <phantom_dsn> or set PGCAGE_PHANTOM_DSN")
+        raise SystemExit("error: pass --dsn, --connection-file, --state-dir (.pgcage), or set PGCAGE_PHANTOM_DSN")
     if bool(args.sql) == bool(args.file):
         raise SystemExit("error: pass exactly one of --sql or --file")
     sql_text = args.sql if args.sql else Path(args.file).read_text(encoding="utf-8")
 
-    with PhantomDraftSession(dsn, tenant=args.tenant) as sess:
+    with PhantomDraftSession(dsn, tenant=args.tenant, lock_timeout_ms=2000, idle_in_tx_timeout_ms=15000) as sess:
         exec_res = sess.execute(sql_text)
         if not exec_res["ok"]:
             if args.json:
@@ -3056,12 +3093,16 @@ def cmd_phantom_run(args: argparse.Namespace) -> int:
     )
     propose_res: dict[str, Any] | None = None
     if args.propose and not commit_failed_guard:
-        exec_dsn = args.exec_dsn or os.environ.get("PGCAGE_EXEC_DSN", "").strip()
-        if not exec_dsn:
-            raise SystemExit("error: --propose requires --exec-dsn or PGCAGE_EXEC_DSN")
-        tok = _resolve_token_opt(args.token_file, allow_k8s=bool(args.allow_k8s_secret_symlink))
+        if not resolved_exec_dsn:
+            raise SystemExit("error: --propose requires --exec-dsn, --connection-file, --state-dir, or PGCAGE_EXEC_DSN")
+        tok = _resolve_token_opt(resolved_token_file, allow_k8s=bool(args.allow_k8s_secret_symlink))
         assert isinstance(envelope, dict)
-        propose_res = PhantomClient(exec_dsn).propose(tok, envelope, operation_id=args.operation_id)
+        propose_res = PhantomClient(resolved_exec_dsn).propose(
+            tok,
+            envelope,
+            operation_id=args.operation_id,
+            summary=getattr(args, "summary", None),
+        )
 
     out = {"ok": not commit_failed_guard, "exec": exec_res, "preview": safe_prev}
     if commit_res is not None:
@@ -3090,20 +3131,9 @@ def cmd_phantom_run(args: argparse.Namespace) -> int:
 
 def cmd_phantom_repl(args: argparse.Namespace) -> int:
     allow_k8s = bool(args.allow_k8s_secret_symlink)
-    conn_file = getattr(args, "connection_file", None)
-    if conn_file:
-        if args.dsn or args.exec_dsn:
-            raise SystemExit("error: --connection-file is mutually exclusive with --dsn/--phantom-dsn and --exec-dsn")
-        from .phantom_quickstart import load_connection_file
-        try:
-            dsn, resolved_exec_dsn = load_connection_file(conn_file)
-        except Exception as exc:
-            raise SystemExit(f"error: invalid --connection-file: {exc}") from None
-    else:
-        dsn = args.dsn or os.environ.get("PGCAGE_PHANTOM_DSN", "").strip()
-        resolved_exec_dsn = args.exec_dsn or os.environ.get("PGCAGE_EXEC_DSN", "").strip()
+    dsn, resolved_exec_dsn, resolved_token_file = _resolve_phantom_agent_creds(args)
     if not dsn:
-        raise SystemExit("error: pass --dsn, --connection-file, or set PGCAGE_PHANTOM_DSN")
+        raise SystemExit("error: pass --dsn, --connection-file, --state-dir (.pgcage), or set PGCAGE_PHANTOM_DSN")
     console.print("[bold green]pgcage UNCOMMITTABLE REPL[/] (COMMIT is structurally refused with 25P99)")
     console.print("Commands: \\preview  \\commit  \\propose  \\status  \\rollback  \\quit")
     with PhantomDraftSession(dsn, tenant=args.tenant) as sess:
@@ -3138,7 +3168,7 @@ def cmd_phantom_repl(args: argparse.Namespace) -> int:
                     if not exec_dsn:
                         console.print("[red]Pass --exec-dsn (or --connection-file) and --token-file to use \\propose[/]")
                         continue
-                    tok = _resolve_token_opt(args.token_file, allow_k8s=allow_k8s)
+                    tok = _resolve_token_opt(resolved_token_file, allow_k8s=allow_k8s)
                     prev = sess.preview(limit=1, offset=0)
                     prop = PhantomClient(exec_dsn).propose(tok, prev["envelope"])
                     sess.rollback()
@@ -3223,7 +3253,7 @@ def cmd_phantom_up(args: argparse.Namespace) -> int:
             tables=tbl_list,
             role_prefix=args.prefix,
             harden_s4=bool(args.harden_s4),
-            write_claude_mcp=bool(args.claude),
+            write_claude_mcp=bool(args.claude or args.mcp_file),
             mcp_path=args.mcp_file,
             host=args.host,
             port=int(args.port),
@@ -3886,25 +3916,29 @@ def main(argv: list[str] | None = None) -> None:
     p1.set_defaults(func=cmd_phantom_s4_sql)
 
     p2 = ph_sub.add_parser("run", help="run SQL inside an uncommittable draft session, preview masked diff, optionally propose")
-    p2.add_argument("--dsn", help="<prefix>_phantom_<name> DSN (default: PGCAGE_PHANTOM_DSN)")
+    p2.add_argument("--dsn", "--phantom-dsn", dest="dsn", help="<prefix>_phantom_<name> DSN (default: .pgcage or PGCAGE_PHANTOM_DSN)")
+    p2.add_argument("--connection-file", help="mode-0600 JSON file with phantom_dsn and exec_dsn")
+    p2.add_argument("--state-dir", default=".pgcage", help="Quickstart agent state directory (default: .pgcage)")
     p2.add_argument("--tenant", help="tenant ID for multi-tenant phantom login")
     p2.add_argument("--sql", help="SQL statement(s) to run inside the draft")
     p2.add_argument("--file", help="SQL file to run inside the draft")
     p2.add_argument("--limit", type=int, default=50)
     p2.add_argument("--try-commit", action="store_true", help="attempt COMMIT to verify PostgreSQL 25P99 refusal")
     p2.add_argument("--propose", action="store_true", help="submit the signed draft for human approval")
-    p2.add_argument("--exec-dsn", help="<prefix>_exec DSN (default: PGCAGE_EXEC_DSN)")
-    p2.add_argument("--token-file", help="mode-0600 agent grant token file (default: PGCAGE_GRANT_TOKEN)")
+    p2.add_argument("--summary", help="optional plain-English summary shown to the human reviewer (max 256 chars)")
+    p2.add_argument("--exec-dsn", help="<prefix>_exec DSN (default: .pgcage or PGCAGE_EXEC_DSN)")
+    p2.add_argument("--token-file", help="mode-0600 agent grant token file (default: .pgcage/agent.token or PGCAGE_GRANT_TOKEN)")
     p2.add_argument("--allow-k8s-secret-symlink", action="store_true")
     p2.add_argument("--operation-id")
     p2.add_argument("--json", action="store_true", help=json_help)
     p2.set_defaults(func=cmd_phantom_run)
 
     p3 = ph_sub.add_parser("repl", help="interactive UNCOMMITTABLE SQL REPL")
-    p3.add_argument("--dsn", "--phantom-dsn", dest="dsn", help="<prefix>_phantom_<name> DSN (default: PGCAGE_PHANTOM_DSN)")
+    p3.add_argument("--dsn", "--phantom-dsn", dest="dsn", help="<prefix>_phantom_<name> DSN (default: .pgcage or PGCAGE_PHANTOM_DSN)")
     p3.add_argument("--tenant")
     p3.add_argument("--exec-dsn")
     p3.add_argument("--connection-file", help="mode-0600 JSON file with phantom_dsn and exec_dsn")
+    p3.add_argument("--state-dir", default=".pgcage", help="Quickstart agent state directory (default: .pgcage)")
     p3.add_argument("--token-file")
     p3.add_argument("--allow-k8s-secret-symlink", action="store_true")
     p3.set_defaults(func=cmd_phantom_repl)
@@ -3933,8 +3967,8 @@ def main(argv: list[str] | None = None) -> None:
     p9.add_argument("--prefix", default="phqs", help="cage role prefix (default: phqs)")
     p9.add_argument("--harden-s4", action="store_true", help="explicitly apply target-database S4 PUBLIC revocations (requires --yes)")
     p9.add_argument("--yes", action="store_true", help="confirm target-database S4 PUBLIC revocations when --harden-s4 is passed")
-    p9.add_argument("--claude", action="store_true", help="atomically merge pgcage-phantom MCP server into .mcp.json")
-    p9.add_argument("--mcp-file", help="custom path for .mcp.json when --claude is passed")
+    p9.add_argument("--mcp-file", help="atomically merge pgcage-phantom MCP server into this JSON file (e.g. .mcp.json or .cursor/mcp.json)")
+    p9.add_argument("--claude", action="store_true", help="shorthand for --mcp-file .mcp.json")
     p9.add_argument("--state-dir", default=".pgcage", help="agent-lane state directory (default: .pgcage)")
     p9.add_argument("--human-state-dir", help="override human/approver-lane directory (default: ~/.local/state/pgcage/qs-<id>)")
     p9.add_argument("--host", default="127.0.0.1")
