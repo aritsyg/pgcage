@@ -7,7 +7,7 @@ build-backend = "hatchling.build"
 name = "pgcage"
 # Single source of truth: `__version__` in src/pgcage/__init__.py (see [tool.hatch.version]).
 dynamic = ["version"]
-description = "Transactional speculative execution (UNCOMMITTABLE drafts, DB-evaluated diffs, drift-safe Undo) and declarative SQL governance core for PostgreSQL"
+description = "The transactional custody kernel for AI agents on PostgreSQL: blast-radius X-ray, uncommittable speculative drafts, drift-safe Undo, and DB-enforced spend/delegation policies"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

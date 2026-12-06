@@ -3374,6 +3374,51 @@ def cmd_phantom_verify(args: argparse.Namespace) -> int:
     return 0 if rep["passed"] else 1
 
 
+@_unwinding
+def cmd_phantom_promote(args: argparse.Namespace) -> int:
+    from .phantom_promote import promote_phantom_to_spec
+
+    appr_dsn = args.approver_dsn or os.environ.get("PGCAGE_APPROVER_DSN", "").strip() or None
+    appr_tok: str | None = None
+    if appr_dsn:
+        appr_tok = _resolve_token_opt(
+            args.approver_token_file,
+            "PGCAGE_APPROVER_TOKEN",
+            allow_k8s=bool(args.allow_k8s_secret_symlink),
+        )
+    res = promote_phantom_to_spec(
+        verb=args.verb,
+        pool=args.pool,
+        role_prefix=args.prefix,
+        unit=args.unit,
+        window=args.window,
+        cap=args.cap,
+        override_max=args.override_max,
+        count=int(args.count),
+        auto_max=args.auto_max,
+        max_single=args.max_single,
+        ttl=args.ttl,
+        enable_delegation=bool(args.delegation),
+        description=args.description,
+        approver_dsn=appr_dsn,
+        approver_token=appr_tok,
+        state_dir=None if appr_dsn else (args.state_dir if args.from_live else None),
+        draft_uid=args.draft_uid,
+        action_uid=args.action_uid,
+        out_path=args.out,
+    )
+    if args.json:
+        _emit_json(res)
+    elif args.out:
+        console.print(
+            f"[bold green]Promoted Stage 2 -> Stage 3 spec:[/] {args.out} "
+            f"(verb={res['verb']}, pool={res['pool']}, cap={res['cap']}, auto_max={res['auto_max']})"
+        )
+    else:
+        sys.stdout.write(res["toml"])
+    return 0
+
+
 def cmd_approve(args: argparse.Namespace) -> int:
     appr_dsn = args.dsn or os.environ.get("PGCAGE_APPROVER_DSN", "").strip()
     if not appr_dsn:
@@ -3936,6 +3981,34 @@ def main(argv: list[str] | None = None) -> None:
     p8.add_argument("--pg-bin")
     p8.add_argument("--json", action="store_true", help=json_help)
     p8.set_defaults(func=cmd_phantom_verify)
+
+    p12 = ph_sub.add_parser(
+        "promote",
+        help="promote an approved Stage 2 phantom workflow into a Stage 3 pgcage.toml autonomous custody spec",
+    )
+    p12.add_argument("--verb", required=True, help="snake_case Stage 3 verb name (e.g. credit_double_charge)")
+    p12.add_argument("--pool", default="money_out", help="budget pool name (default: money_out)")
+    p12.add_argument("--prefix", default="cage", help="cage role prefix (default: cage)")
+    p12.add_argument("--unit", choices=("cents", "count"), default="cents")
+    p12.add_argument("--window", default="24h")
+    p12.add_argument("--cap", type=int, help="rolling pool cap (auto-sized from observed draft delta if omitted)")
+    p12.add_argument("--override-max", type=int, help="hard SQL ceiling on set_tenant_limits_v1")
+    p12.add_argument("--count", type=int, default=40, help="rolling action count cap (default: 40)")
+    p12.add_argument("--auto-max", type=int, help="threshold auto-approval ceiling (0 for always-human)")
+    p12.add_argument("--max-single", type=int, help="maximum single-action amount")
+    p12.add_argument("--ttl", default="15m")
+    p12.add_argument("--delegation", action="store_true", help="enable attenuated sub-agent delegation trees")
+    p12.add_argument("--description", help="optional human description for the promoted verb")
+    p12.add_argument("--state-dir", default=".pgcage", help="Quickstart state dir when --from-live is set")
+    p12.add_argument("--from-live", action="store_true", help="inspect a live phantom draft/history item to size ceilings")
+    p12.add_argument("--approver-dsn", help="optional <prefix>_approver DSN for live draft inspection")
+    p12.add_argument("--approver-token-file", help="optional approver grant token file")
+    p12.add_argument("--allow-k8s-secret-symlink", action="store_true")
+    p12.add_argument("--draft-uid", help="specific phantom draft UUID to inspect")
+    p12.add_argument("--action-uid", help="specific executed/pending phantom action UUID to inspect")
+    p12.add_argument("-o", "--out", help="write generated pgcage.toml to this path (prints to stdout if omitted)")
+    p12.add_argument("--json", action="store_true", help=json_help)
+    p12.set_defaults(func=cmd_phantom_promote)
 
     sp = sub.add_parser("approve", help="approve (or --deny) a phantom draft action and optionally apply atomically")
     sp.add_argument("--dsn", help="<prefix>_approver DSN (default: PGCAGE_APPROVER_DSN)")
