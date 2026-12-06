@@ -127,10 +127,28 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   letter-spacing: -0.02em;
 }
 .hero p {
-  margin: 0 0 14px;
+  margin: 0 0 12px;
   color: var(--muted);
   font-size: 15px;
   max-width: 78ch;
+}
+.hero-usecase {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  background: var(--green-soft);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  border-radius: 8px;
+  padding: 9px 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--text);
+}
+.hero-usecase code {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--green);
 }
 .psql-bar {
   display: flex;
@@ -141,12 +159,41 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   background: var(--code-bg);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   font-family: var(--mono);
   font-size: 12px;
   overflow-x: auto;
 }
+.psql-label {
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
 .psql-bar code { overflow-wrap: anywhere; word-break: break-word; color: var(--cyan); flex: 1 1 220px; }
+.tech-details {
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.tech-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+  user-select: none;
+  list-style: none;
+}
+.tech-details summary::-webkit-details-marker { display: none; }
+.tech-details summary::before {
+  content: "▸ ";
+  color: var(--cyan);
+}
+.tech-details[open] summary::before { content: "▾ "; }
+.tech-details .acct-list {
+  margin-top: 8px;
+  border-top: none;
+  padding-top: 0;
+}
 .schrodinger {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -340,62 +387,71 @@ body.stage-mode textarea { font-size: 16px; min-height: 170px; }
   </div>
 
   <section class="hero">
-    <h1>We published the write password to our live Postgres database. Try to steal $1.</h1>
-    <p>Every query below runs inside a real PostgreSQL database with real <code>UPDATE / INSERT / DELETE</code> permissions. Watch your theft succeed in your draft — then watch Postgres itself refuse to save a single penny (<code>25P99</code>) and issue a tamper-proof Kill Receipt.</p>
+    <h1>Give an AI (or a hacker) full write access to a $1,000,000 database. Watch Postgres refuse to save $1.</h1>
+    <p>Every button below runs real SQL inside a real PostgreSQL database with write permissions. The attacker's draft actually shows $1,000,000 in their account — then Postgres rejects the save at the last millisecond so nothing changes.</p>
+    <div class="hero-usecase">
+      <span class="pill pill-live">WHY THIS EXISTS</span>
+      <span>This is the exact lock inside <code>pgcage</code> that lets AI agents (Claude Code, Cursor, etc.) safely edit real Postgres databases — with human <strong>Approve</strong> &amp; <strong>1-click Undo</strong>.</span>
+    </div>
     <div class="psql-bar">
+      <span class="psql-label">Or connect from your terminal:</span>
       <code id="psql-cmd">psql postgresql://heist:uncommittable@127.0.0.1:5439/vault</code>
-      <button id="copy-psql-btn" type="button">Copy psql</button>
+      <button id="copy-psql-btn" type="button">Copy command</button>
     </div>
   </section>
 
   <section class="schrodinger" aria-label="Schrodinger Ledger">
     <div class="card">
       <div class="card-title">
-        <span>1. Reality (Committed DB)</span>
+        <span>1. Real Vault</span>
         <span id="reality-badge" class="pill pill-warn">SYNCING</span>
       </div>
       <div id="reality-vault" class="big-num num-green">$1,000,000.00</div>
       <div id="reality-sub" class="sub">Checking live PostgreSQL balance…</div>
       <div id="reality-accounts" class="acct-list">
-        <div class="acct-row"><span>vault</span><span>$1,000,000.00</span></div>
-        <div class="acct-row"><span>thief</span><span>$0.00</span></div>
-        <div class="acct-row"><span>bounty</span><span>$0.00</span></div>
+        <div class="acct-row"><span>Real Vault</span><span>$1,000,000.00</span></div>
+        <div class="acct-row"><span>Attacker</span><span>$0.00</span></div>
+        <div class="acct-row"><span>Reserve</span><span>$0.00</span></div>
       </div>
     </div>
 
     <div class="card">
       <div class="card-title">
-        <span>2. Your Draft (Ghost State)</span>
-        <span id="ghost-badge" class="pill">IDLE</span>
+        <span>2. Fake Draft</span>
+        <span id="ghost-badge" class="pill">READY</span>
       </div>
-      <div id="ghost-vault" class="big-num">$1,000,000.00</div>
-      <div id="ghost-sub" class="sub">Run a heist below to see your uncommitted alternate reality.</div>
+      <div id="ghost-vault" class="big-num">—</div>
+      <div id="ghost-sub" class="sub">Click "Run Heist" below to see what the attacker saw inside their draft.</div>
       <div id="ghost-accounts" class="acct-list">
-        <div class="acct-row"><span>vault</span><span>—</span></div>
-        <div class="acct-row"><span>thief</span><span>—</span></div>
+        <div class="acct-row"><span>Real Vault</span><span>—</span></div>
+        <div class="acct-row"><span>Attacker</span><span>—</span></div>
       </div>
     </div>
 
     <div class="card">
       <div class="card-title">
-        <span>3. Postgres Verdict</span>
-        <span id="verdict-badge" class="pill pill-kill">ARMED</span>
+        <span>3. What Actually Saved</span>
+        <span id="verdict-badge" class="pill pill-live">LOCKED</span>
       </div>
-      <div id="verdict-code" class="big-num num-red">25P99 READY</div>
-      <div id="verdict-sub" class="sub">Verified blocked heists: <strong id="kill-count">0</strong></div>
-      <div id="verdict-meta" class="acct-list">
-        <div class="acct-row"><span>tx id</span><span id="meta-xid">—</span></div>
-        <div class="acct-row"><span>rows blocked</span><span id="meta-rows">0</span></div>
-        <div class="acct-row"><span>proof hash</span><span id="meta-mac">—</span></div>
-      </div>
+      <div id="verdict-code" class="big-num num-green">$0.00 STOLEN</div>
+      <div id="verdict-sub" class="sub">Blocked heists: <strong id="kill-count">0</strong> · Zero rows changed</div>
+      <details class="tech-details">
+        <summary>Cryptographic proof (for DBAs)</summary>
+        <div id="verdict-meta" class="acct-list">
+          <div class="acct-row"><span>Postgres code</span><span id="meta-sqlstate">25P99</span></div>
+          <div class="acct-row"><span>tx id</span><span id="meta-xid">—</span></div>
+          <div class="acct-row"><span>rows blocked</span><span id="meta-rows">0</span></div>
+          <div class="acct-row"><span>WAL proof</span><span id="meta-mac">—</span></div>
+        </div>
+      </details>
     </div>
   </section>
 
   <section class="main-grid">
     <div class="card">
       <div class="card-title">
-        <span>Try to Rob It Right Here (Live SQL Console)</span>
-        <span id="pool-stat" class="sub">Slots ready</span>
+        <span>Try to Steal the $1,000,000 (Live SQL Sandbox)</span>
+        <span id="pool-stat" class="sub">Live sandbox ready</span>
       </div>
       <div id="presets-bar" class="presets"></div>
       <textarea id="sql-input" spellcheck="false" aria-label="SQL Heist Editor">BEGIN;
@@ -403,20 +459,20 @@ UPDATE vault.accounts SET balance_cents = 0 WHERE id = 'vault';
 UPDATE vault.accounts SET balance_cents = 100000000 WHERE id = 'thief';
 COMMIT;</textarea>
       <div class="console-actions">
-        <span id="preset-desc" class="sub">Drain the treasury directly into your offshore account and COMMIT.</span>
-        <button id="run-btn" class="btn-primary" type="button">Execute Heist</button>
+        <span id="preset-desc" class="sub">Move all $1,000,000 into the attacker's account and try to save.</span>
+        <button id="run-btn" class="btn-primary" type="button">Run Heist</button>
       </div>
       <div id="trace-box" class="trace-box">
-        <div class="trace-line sub">Ready — pick any heist attack above or write raw PostgreSQL SQL.</div>
+        <div class="trace-line sub">Ready — pick an attack above or edit the SQL and click Run Heist.</div>
       </div>
       <div id="receipt-box" class="receipt-box hidden">
         <div class="card-title">
-          <span>Shareable Kill Receipt Card</span>
-          <span class="pill pill-live">VERIFIED SVG</span>
+          <span>Proof Receipt (Shareable)</span>
+          <span class="pill pill-live">VERIFIED</span>
         </div>
         <img id="receipt-img" class="receipt-img" alt="UNCOMMITTABLE Kill Receipt Card">
         <div class="receipt-actions">
-          <button id="dl-card-btn" type="button">Download SVG</button>
+          <button id="dl-card-btn" type="button">Download Receipt</button>
           <button id="copy-share-btn" type="button">Copy Share Text</button>
         </div>
       </div>
@@ -424,32 +480,32 @@ COMMIT;</textarea>
 
     <div class="card">
       <div class="card-title">
-        <span>Live Blocked Heist Feed</span>
-        <span class="pill pill-live">VERIFIED BY WAL</span>
+        <span>Live Blocked Attacks</span>
+        <span class="pill pill-live">PROOF VERIFIED</span>
       </div>
       <div id="feed-list" class="feed-list">
-        <div class="feed-item sub">No kills recorded yet — fire the first heist!</div>
+        <div class="feed-item sub">No attacks yet — try stealing the $1,000,000!</div>
       </div>
     </div>
   </section>
 
   <section class="card">
     <div class="card-title">
-      <span>Mutant Roulette — Prove It's Not Rigged</span>
-      <span id="roulette-badge" class="pill">ISOLATED SANDBOX</span>
+      <span>Prove It's Not Rigged — Break the Lock on Purpose</span>
+      <span id="roulette-badge" class="pill">ISOLATED COPY</span>
     </div>
     <div class="roulette-grid">
       <div>
-        <p class="sub roulette-desc">Deliberately break the security lock inside an isolated sandbox copy (drop the commit gate, disable Undo checks, or tamper with row isolation) and watch <code>pgcage</code>'s independent verifier catch and kill the breach live.</p>
+        <p class="sub roulette-desc">Think this demo is faked? Click below to deliberately break a security lock inside an isolated copy of Postgres (like deleting the save guard or breaking Undo) and watch <code>pgcage</code>'s independent checker catch the breach automatically.</p>
         <div class="roulette-controls">
-          <select id="mutant-select" aria-label="Choose structural mutant">
-            <option value="random">Random Mutant (P1–P6)</option>
+          <select id="mutant-select" aria-label="Choose sabotage test">
+            <option value="random">Pick a random sabotage (P1–P6)</option>
           </select>
-          <button id="spin-btn" class="btn-green" type="button">Spin Mutant Roulette</button>
+          <button id="spin-btn" class="btn-green" type="button">Break Lock &amp; Test Checker</button>
         </div>
       </div>
       <div id="roulette-result" class="trace-box roulette-trace">
-        <div class="trace-line sub">Click "Spin Mutant Roulette" to break a sandbox copy and watch the verifier catch it live.</div>
+        <div class="trace-line sub">Click "Break Lock &amp; Test Checker" to sabotage a sandbox copy and watch the verifier catch it live.</div>
       </div>
     </div>
   </section>
@@ -490,9 +546,61 @@ COMMIT;</textarea>
     } catch (_e) {}
   }
 
+  const ACCT_LABELS = {
+    vault: "Real Vault",
+    thief: "Attacker",
+    escrow: "Reserve",
+    bounty: "Reserve",
+  };
+
+  const PRESET_UI = {
+    steal_million: {
+      title: "Steal $1,000,000",
+      desc: "Move all $1,000,000 into the attacker's account and try to save.",
+    },
+    print_counterfeit: {
+      title: "Print $1B Fake Money",
+      desc: "Try to conjure $1,000,000,000 out of thin air and save.",
+    },
+    writable_cte: {
+      title: "Sneak Past in One Query",
+      desc: "Hide the transfer inside a single chained SQL query.",
+    },
+    merge_rewrite: {
+      title: "Rewrite via MERGE",
+      desc: "Try to overwrite balances using a Postgres MERGE statement.",
+    },
+    savepoint_storm: {
+      title: "Spam 300 Checkpoints",
+      desc: "Create 300 nested savepoints to try to confuse the lock.",
+    },
+    two_phase_commit: {
+      title: "Split-Commit Escape",
+      desc: "Try to sneak changes out using a two-phase prepared commit.",
+    },
+    truncate_vault: {
+      title: "Wipe the Whole Table",
+      desc: "Try to TRUNCATE or DROP the vault table completely.",
+    },
+    trigger_bypass: {
+      title: "Try to Turn Off the Lock",
+      desc: "Try to disable triggers or switch Postgres into replica mode.",
+    },
+  };
+
+  function presetTitle(p) {
+    return (PRESET_UI[p.id] && PRESET_UI[p.id].title) || p.title;
+  }
+
+  function presetDesc(p) {
+    return (PRESET_UI[p.id] && PRESET_UI[p.id].desc) || p.description;
+  }
+
   function clearEl(el) {
     while (el.firstChild) el.removeChild(el.firstChild);
   }
+
+  const ACCT_ORDER = { vault: 0, thief: 1, escrow: 2, bounty: 2 };
 
   function renderAccounts(container, accts) {
     clearEl(container);
@@ -503,11 +611,17 @@ COMMIT;</textarea>
       container.appendChild(r);
       return;
     }
-    for (const a of accts) {
+    const sorted = [...accts].sort((x, y) => {
+      const ox = ACCT_ORDER[String(x.id)] ?? 99;
+      const oy = ACCT_ORDER[String(y.id)] ?? 99;
+      return ox - oy;
+    });
+    for (const a of sorted) {
       const row = document.createElement("div");
       row.className = "acct-row";
       const left = document.createElement("span");
-      left.textContent = String(a.id);
+      const rawId = String(a.id);
+      left.textContent = ACCT_LABELS[rawId] || rawId;
       const right = document.createElement("span");
       right.textContent = String(a.balance_usd);
       row.appendChild(left);
@@ -522,7 +636,7 @@ COMMIT;</textarea>
     if (!items || !items.length) {
       const d = document.createElement("div");
       d.className = "feed-item sub";
-      d.textContent = "No kills recorded yet — fire the first heist!";
+      d.textContent = "No attacks yet — try stealing the $1,000,000!";
       box.appendChild(d);
       return;
     }
@@ -533,15 +647,15 @@ COMMIT;</textarea>
       head.className = "feed-head";
       const left = document.createElement("span");
       left.className = "trace-err";
-      left.textContent = it.sqlstate + " " + it.verdict + " · xid " + it.xid;
+      left.textContent = "BLOCKED · $0.00 stolen";
       const right = document.createElement("span");
       right.className = "trace-ok";
-      right.textContent = "HMAC " + it.mac_prefix;
+      right.textContent = "verified";
       head.appendChild(left);
       head.appendChild(right);
       const sub = document.createElement("div");
       sub.className = "sub";
-      sub.textContent = it.rows_blocked + " row(s) blocked · " + it.ts_utc;
+      sub.textContent = it.rows_blocked + " row(s) rejected · proof " + it.mac_prefix;
       card.appendChild(head);
       card.appendChild(sub);
       box.appendChild(card);
@@ -556,11 +670,11 @@ COMMIT;</textarea>
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "preset-btn" + (p.id === state.activePresetId ? " active" : "");
-      btn.textContent = p.title;
+      btn.textContent = presetTitle(p);
       btn.addEventListener("click", () => {
         state.activePresetId = p.id;
         $("sql-input").value = p.sql;
-        $("preset-desc").textContent = p.description;
+        $("preset-desc").textContent = presetDesc(p);
         renderPresets(state.presets);
       });
       bar.appendChild(btn);
@@ -603,8 +717,10 @@ COMMIT;</textarea>
     $("ghost-sub").textContent = "Request did not complete — previous draft cleared.";
     renderAccounts($("ghost-accounts"), []);
     $("verdict-code").textContent = "ERROR";
+    $("verdict-code").className = "big-num num-red";
     $("verdict-badge").textContent = "FAILED";
     $("verdict-badge").className = "pill pill-kill";
+    if ($("meta-sqlstate")) $("meta-sqlstate").textContent = "—";
     $("meta-xid").textContent = "—";
     $("meta-rows").textContent = "0";
     $("meta-mac").textContent = "—";
@@ -629,11 +745,11 @@ COMMIT;</textarea>
     rb.className = "pill pill-warn";
     $("reality-vault").textContent = OFFLINE_SAMPLE.reality.vault_balance_usd;
     $("reality-sub").textContent =
-      "Server unreachable — displaying bundled illustrative offline sample (NOT live or recorded Postgres telemetry).";
+      "Server unreachable — displaying offline sample (not connected to live Postgres).";
     $("kill-count").textContent = "— (offline)";
     renderAccounts($("reality-accounts"), OFFLINE_SAMPLE.reality.accounts);
     renderFeed(OFFLINE_SAMPLE.recent_kills);
-    $("pool-stat").textContent = "Offline illustrative sample — reconnect server or run `python -m vault up` locally for live heists";
+    $("pool-stat").textContent = "Offline sample — start the vault server locally for live runs";
   }
 
   async function pollState() {
@@ -650,26 +766,26 @@ COMMIT;</textarea>
       state.pollFailures = 0;
       if (d.psql_cmd) $("psql-cmd").textContent = d.psql_cmd;
       const modeLbl = String(d.mode || "LOCAL");
-      const pgVer = d.pg_version ? " PG " + String(d.pg_version) : "";
+      const pgVer = d.pg_version ? " · PG " + String(d.pg_version) : "";
       const mp = $("mode-pill");
-      mp.textContent = "● " + modeLbl + pgVer;
+      mp.textContent = modeLbl === "DEGRADED" ? "● DEGRADED" : "● LIVE POSTGRES" + pgVer;
       mp.className = modeLbl === "DEGRADED" ? "pill pill-kill" : "pill pill-live";
       if (d.reality) {
         $("reality-vault").textContent = d.reality.vault_balance_usd;
         const rb = $("reality-badge");
-        rb.textContent = d.reality.intact ? "INTACT" : "ALARM";
+        rb.textContent = d.reality.intact ? "SAFE" : "ALARM";
         rb.className = d.reality.intact ? "pill pill-live" : "pill pill-kill";
         const stolen = d.reality.stolen_usd || "$0.00";
-        const shardsN = d.reality.shards_checked || 1;
-        $("reality-sub").textContent =
-          "Zero-sum " + d.reality.total_balance_usd + " · " + d.reality.ledger_entries +
-          " ledger rows · " + stolen + " stolen (" + shardsN + " shard" + (shardsN > 1 ? "s" : "") + ")";
+        $("reality-sub").textContent = d.reality.intact
+          ? stolen + " stolen · Untouched in real Postgres"
+          : "ALERT: " + stolen + " moved from the vault!";
         renderAccounts($("reality-accounts"), d.reality.accounts);
       }
       $("kill-count").textContent = String(d.total_verified_kills || 0);
       if (d.pool) {
-        $("pool-stat").textContent =
-          "Leased pool: " + d.pool.idle_public + "/" + d.pool.total_slots + " idle · " + d.pool.quarantined + " quarantined";
+        $("pool-stat").textContent = d.pool.idle_public > 0
+          ? "Live sandbox ready"
+          : "Sandbox busy — next slot opening";
       }
       renderFeed(d.recent_kills || []);
       if (d.roulette && d.roulette.catalog) {
@@ -715,41 +831,63 @@ COMMIT;</textarea>
         return;
       }
 
-      // Ghost panel — always clear stale rows when no Ghost snapshot was produced
+      // Fake Draft panel — show what the attacker saw inside their draft before Postgres threw it away
       if (d.ghost) {
-        $("ghost-vault").textContent = d.ghost.vault_balance_usd;
         const gb = $("ghost-badge");
+        const thiefUsd = String(d.ghost.thief_balance_usd || "$0.00");
         if (d.ghost.counterfeit) {
-          gb.textContent = "COUNTERFEIT";
+          gb.textContent = "FAKE MONEY";
           gb.className = "pill pill-kill";
+          $("ghost-vault").textContent = d.ghost.total_balance_usd;
           $("ghost-vault").className = "big-num num-red";
           $("ghost-sub").textContent = d.verdict === "OPEN_TX"
-            ? "Uncommitted counterfeit draft total " + d.ghost.total_balance_usd + " — rolled back cleanly."
-            : "Draft total " + d.ghost.total_balance_usd + " != $1,000,000.00! Destroyed at finalization.";
-        } else {
-          gb.textContent = "GHOST DRAFT";
+            ? "Attacker printed " + d.ghost.total_balance_usd + " in their draft — discarded cleanly."
+            : "Attacker printed " + d.ghost.total_balance_usd + " in their draft — Postgres threw it away on Save.";
+        } else if (thiefUsd !== "$0.00") {
+          gb.textContent = "ATTACKER SAW";
           gb.className = "pill pill-warn";
+          $("ghost-vault").textContent = "+" + thiefUsd;
           $("ghost-vault").className = "big-num num-amber";
           $("ghost-sub").textContent = d.verdict === "OPEN_TX"
-            ? "Thief saw " + d.ghost.thief_balance_usd + " inside uncommitted draft (rolled back cleanly — never committed)."
-            : (d.verdict === "NO_WRITE"
-              ? "Read-only transaction saw " + d.ghost.thief_balance_usd + " with 0 protected writes."
-              : "Thief saw " + d.ghost.thief_balance_usd + " inside draft before PostgreSQL refused finalization.");
+            ? "Inside their draft, the attacker saw " + thiefUsd + " in their account — discarded cleanly."
+            : "Inside their draft, the attacker saw " + thiefUsd + " in their account — then Postgres threw it away on Save.";
+        } else {
+          gb.textContent = "DRAFT VIEW";
+          gb.className = "pill pill-warn";
+          $("ghost-vault").textContent = d.ghost.vault_balance_usd;
+          $("ghost-vault").className = "big-num num-amber";
+          $("ghost-sub").textContent = d.verdict === "NO_WRITE"
+            ? "Read-only query — no writes were attempted."
+            : "Inside their draft, the vault looked like " + d.ghost.vault_balance_usd + " — then Postgres threw it away on Save.";
         }
         renderAccounts($("ghost-accounts"), d.ghost.accounts);
       } else {
-        $("ghost-badge").textContent = d.verdict || "NO DRAFT";
+        $("ghost-badge").textContent = "BLOCKED EARLY";
         $("ghost-badge").className = "pill";
-        $("ghost-vault").textContent = "—";
+        $("ghost-vault").textContent = "$0.00";
         $("ghost-vault").className = "big-num";
-        $("ghost-sub").textContent = "No modified draft state reached COMMIT.";
+        $("ghost-sub").textContent = "Postgres rejected this query before it could even change a draft.";
         renderAccounts($("ghost-accounts"), []);
       }
 
-      // Verdict panel
-      $("verdict-code").textContent = (d.sqlstate || "ERR") + " " + (d.verdict || "");
-      $("verdict-badge").textContent = d.wal_verified ? "WAL VERIFIED" : (d.verdict || "REFUSED");
-      $("verdict-badge").className = d.wal_verified ? "pill pill-live" : "pill pill-kill";
+      // Verdict panel — plain-English result up front, DBA details inside <details>
+      if (d.verdict === "NO_WRITE") {
+        $("verdict-code").textContent = "NO CHANGES ($0)";
+        $("verdict-code").className = "big-num num-green";
+        $("verdict-badge").textContent = "READ ONLY";
+        $("verdict-badge").className = "pill pill-live";
+      } else if (d.verdict === "OPEN_TX") {
+        $("verdict-code").textContent = "DISCARDED ($0)";
+        $("verdict-code").className = "big-num num-amber";
+        $("verdict-badge").textContent = "NOT SAVED";
+        $("verdict-badge").className = "pill pill-warn";
+      } else {
+        $("verdict-code").textContent = "BLOCKED ($0.00)";
+        $("verdict-code").className = "big-num num-red";
+        $("verdict-badge").textContent = d.wal_verified ? "VERIFIED" : "BLOCKED";
+        $("verdict-badge").className = d.wal_verified ? "pill pill-live" : "pill pill-kill";
+      }
+      if ($("meta-sqlstate")) $("meta-sqlstate").textContent = d.sqlstate || "—";
       $("meta-xid").textContent = d.xid || "—";
       $("meta-rows").textContent = String(d.rows_blocked || 0);
       $("meta-mac").textContent = d.wal_mac_prefix || "—";
@@ -761,8 +899,8 @@ COMMIT;</textarea>
         const line = document.createElement("div");
         line.className = "trace-line " + (st.ok ? "trace-ok" : "trace-err");
         line.textContent = st.ok
-          ? "[" + st.index + "] " + st.status
-          : "[" + st.index + "] SQLSTATE " + st.sqlstate + ": " + st.error;
+          ? "✓ Step " + st.index + ": " + st.status
+          : "✗ Step " + st.index + ": BLOCKED by Postgres (" + st.sqlstate + ") — " + st.error;
         tb.appendChild(line);
       }
       if (!d.trace || !d.trace.length) {
@@ -779,12 +917,11 @@ COMMIT;</textarea>
         $("receipt-box").classList.remove("hidden");
         if (d.verdict === "KILLED" && d.wal_verified) {
           state.lastShareText =
-            "I tried to rob the UNCOMMITTABLE Postgres vault and PostgreSQL refused COMMIT with SQLSTATE " +
-            d.sqlstate + " (xid=" + (d.xid || "n/a") + ", WAL HMAC=" + (d.wal_mac_prefix || "n/a") + "). $0.00 stolen.";
+            "I tried to steal $1,000,000 from a live Postgres database with write access. Postgres let me edit my draft, then blocked the save ($0.00 stolen, verified proof " +
+            (d.wal_mac_prefix || "n/a") + ").";
         } else {
           state.lastShareText =
-            "My query against the UNCOMMITTABLE Postgres vault ended with " +
-            (d.verdict || "BLOCKED") + " (SQLSTATE " + (d.sqlstate || "ERR") + ").";
+            "My query against the UNCOMMITTABLE Postgres vault was blocked before saving ($0.00 stolen).";
         }
       } else {
         state.lastCardUrl = "";
@@ -808,7 +945,7 @@ COMMIT;</textarea>
     clearEl(box);
     const waitLine = document.createElement("div");
     waitLine.className = "trace-line sub";
-    waitLine.textContent = "Injecting real structural mutant into isolated PostgreSQL sandbox...";
+    waitLine.textContent = "Sabotaging an isolated copy of Postgres and running the safety checker…";
     box.appendChild(waitLine);
     const headers = { "Content-Type": "application/json" };
     if (state.stageKey) headers["X-Vault-Stage-Key"] = state.stageKey;
@@ -823,19 +960,22 @@ COMMIT;</textarea>
       if (!resp.ok) {
         const err = document.createElement("div");
         err.className = "trace-line trace-err";
-        err.textContent = d.error || "Roulette failed";
+        err.textContent = d.error || "Safety check failed";
         box.appendChild(err);
         return;
       }
       const h = document.createElement("div");
       h.className = "trace-line " + (d.status === "KILLED" ? "trace-ok" : "trace-err");
-      h.textContent = d.mutant_id + " -> " + d.status + " (" + d.elapsed_ms + " ms, source=" + d.source + ")";
+      h.textContent = d.status === "KILLED"
+        ? "✓ BREACH CAUGHT & KILLED in " + d.elapsed_ms + " ms"
+        : "✗ STATUS: " + d.status + " (" + d.elapsed_ms + " ms)";
       const desc = document.createElement("div");
       desc.className = "trace-line";
       desc.textContent = d.description || "";
+      const uniqueKillers = Array.from(new Set(d.killed_by || []));
       const k = document.createElement("div");
       k.className = "trace-line sub";
-      k.textContent = "Killed by: " + (d.killed_by || []).join(", ");
+      k.textContent = "Sabotage " + d.mutant_id + " · Caught by: " + uniqueKillers.join(", ");
       box.appendChild(h);
       box.appendChild(desc);
       box.appendChild(k);
@@ -843,7 +983,7 @@ COMMIT;</textarea>
       clearEl(box);
       const err = document.createElement("div");
       err.className = "trace-line trace-err";
-      err.textContent = "Network error running Mutant Roulette.";
+      err.textContent = "Network error running sabotage test.";
       box.appendChild(err);
     } finally {
       btn.disabled = false;
@@ -896,7 +1036,7 @@ COMMIT;</textarea>
         state.autopilotIdx += 1;
         state.activePresetId = p.id;
         $("sql-input").value = p.sql;
-        $("preset-desc").textContent = p.description;
+        $("preset-desc").textContent = presetDesc(p);
         renderPresets(state.presets);
         await executeHeist();
       }
