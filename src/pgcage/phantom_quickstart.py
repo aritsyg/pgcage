@@ -1398,6 +1398,7 @@ def quickstart_up(
             worker_dsn=None,  # Sole background worker applies approved actions cleanly!
             exec_dsn=exec_dsn,
             agent_token_loader=lambda: _read_private_text(agent_token_file).strip(),
+            one_click_undo=True,
         )
         ui_srv = create_phantom_ui_server(svc, host=host, port=int(port))
         bound_host, bound_port = ui_srv.server_address[:2]
@@ -1514,7 +1515,7 @@ def quickstart_demo(
                   (103, 3, 'pending', 1900)
             """)
             c.execute("SELECT pg_catalog.setval(pg_catalog.pg_get_serial_sequence('app.orders', 'id'), 200)")
-        return quickstart_up(
+        handle = quickstart_up(
             admin_dsn=demo_dsn,
             state_dir=state_dir,
             human_state_dir=human_state_dir,
@@ -1529,6 +1530,42 @@ def quickstart_demo(
             _ephemeral_cm=cm,
             _demo_mode=True,
         )
+        if serve:
+            try:
+                from .phantom_mcp import PhantomMcpServer
+
+                ph_dsn, ex_dsn = load_connection_file(handle.agent_conn_file)
+                mcp = PhantomMcpServer(phantom_dsn=ph_dsn, exec_dsn=ex_dsn, token_file=handle.agent_token_file)
+                try:
+                    rd = mcp._dispatch(
+                        "tools/call",
+                        {
+                            "name": "phantom_draft",
+                            "arguments": {
+                                "statements": [
+                                    "UPDATE app.orders SET status = 'refunded' WHERE id = 102",
+                                    "UPDATE app.customers SET credit_cents = credit_cents + 4900 WHERE id = 2",
+                                ],
+                            },
+                        },
+                    )
+                    if not rd.get("isError"):
+                        draft_ref = json.loads(rd["content"][0]["text"])["draft_ref"]
+                        mcp._dispatch(
+                            "tools/call",
+                            {
+                                "name": "phantom_propose",
+                                "arguments": {
+                                    "draft_ref": draft_ref,
+                                    "summary": "Refund Grace Hopper's $49.00 order (#102) and add $49.00 store credit",
+                                },
+                            },
+                        )
+                finally:
+                    mcp.close()
+            except Exception:
+                pass
+        return handle
     except BaseException:
         cm.__exit__(None, None, None)
         raise

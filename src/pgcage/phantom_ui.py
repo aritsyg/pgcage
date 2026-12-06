@@ -154,8 +154,10 @@ class PhantomUiService:
         agent_token_file: str | Path | None = None,
         agent_token_loader: Callable[[], str] | None = None,
         pair_secret: str | None = None,
+        one_click_undo: bool = False,
     ) -> None:
         self.pair_secret = pair_secret or secrets.token_urlsafe(24)
+        self._one_click_undo = bool(one_click_undo)
         self._session_lock = threading.Lock()
         self._sessions: OrderedDict[str, str] = OrderedDict()  # sid -> per-session csrf token
         self._approver = PhantomApprover(approver_dsn)
@@ -257,6 +259,7 @@ class PhantomUiService:
             "ok": True,
             "auto_apply": self.auto_apply,
             "can_undo": self.can_undo,
+            "one_click_undo": bool(self._one_click_undo and self.can_undo),
             "pending": enriched,
             "history": hist.get("items") or [],
         }
@@ -312,13 +315,41 @@ class PhantomUiService:
             applied = self._worker.run_once(expected_action_uid=action_uid)
         return {"ok": True, "approved_action_uid": action_uid, "decision": dec, "applied": applied}
 
-    def propose_undo(self, target_action_uid: str) -> dict[str, Any]:
+    def propose_undo(self, target_action_uid: str, *, immediate: bool = False) -> dict[str, Any]:
         if not isinstance(target_action_uid, str) or not _UUID_RE.match(target_action_uid):
             raise ValueError("target_action_uid must be a valid UUID")
         if self._client is None:
             raise ValueError("undo requires --exec-dsn and --agent-token-file")
         tok = self._get_agent_token()
-        return self._client.propose_undo(tok, target_action_uid)
+        prop = self._client.propose_undo(tok, target_action_uid)
+        if immediate and self._one_click_undo:
+            undo_action_uid = str(prop.get("action_uid") or "")
+            undo_draft_uid = str(prop.get("draft_uid") or "")
+            if _UUID_RE.match(undo_action_uid) and _UUID_RE.match(undo_draft_uid):
+                appr_tok = self._get_approver_token()
+                draft_obj = self._approver.draft(appr_tok, undo_draft_uid, limit=1, offset=0)
+                digest = str(draft_obj.get("display_digest") or "").strip()
+                if _HEX64_RE.match(digest):
+                    dec = self._approver.decide(
+                        appr_tok,
+                        undo_action_uid,
+                        "APPROVED",
+                        draft_uid=undo_draft_uid,
+                        reason="1-click undo",
+                        expected_display_digest=digest,
+                    )
+                    applied = (
+                        self._worker.run_once(expected_action_uid=undo_action_uid)
+                        if self._worker is not None
+                        else None
+                    )
+                    return {
+                        **prop,
+                        "immediate": True,
+                        "decision": dec,
+                        "applied": applied,
+                    }
+        return prop
 
 
 def _normalize_allowed_hosts(raw: str, port: int, *, use_tls: bool) -> tuple[set[str], set[str]]:
@@ -790,7 +821,8 @@ def create_phantom_ui_server(
                     target_uid = data.get("target_action_uid")
                     if not isinstance(target_uid, str):
                         raise ValueError("target_action_uid must be a string")
-                    res = service.propose_undo(target_uid)
+                    immediate = bool(data.get("immediate", False))
+                    res = service.propose_undo(target_uid, immediate=immediate)
                     self._send_json(HTTPStatus.OK, res)
                     return
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})

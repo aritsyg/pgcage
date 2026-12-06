@@ -118,12 +118,12 @@ class PhantomMcpServer(McpStdioServer):
     def _instructions(self) -> str:
         return (
             "UNCOMMITTABLE (pgcage phantom) SQL sandbox on live PostgreSQL data. "
-            "Use `phantom_sql` to run single SELECT/INSERT/UPDATE/DELETE statements freely — PostgreSQL structurally "
+            "Prefer `phantom_draft` to execute one or more write statements, capture the masked Before/After diff, "
+            "and immediately release row locks (<100ms, zero locks held between turns). "
+            "Use `phantom_sql` for reads or interactive multi-step exploration — PostgreSQL structurally "
             "refuses COMMIT (SQLSTATE 25P99) so zero writes ever persist without human approval. "
-            "Call `phantom_preview` to inspect your masked diff and get a `draft_ref`, then "
-            "`phantom_propose` to submit it for human approval. Use `phantom_race_compare` to test "
-            "multiple candidate SQL plans sequentially without modifying production, and `phantom_undo` "
-            "to propose an atomic rollback of any previously executed action. "
+            "Then call `phantom_propose` with `draft_ref` and a plain-English `summary` to submit the diff "
+            "for human approval, or `phantom_undo` to propose an atomic rollback of an executed action. "
             "(Note: PostgreSQL SQL NOTIFY/LISTEN cannot be revoked via function ACLs.)"
         )
 
@@ -146,6 +146,8 @@ class PhantomMcpServer(McpStdioServer):
                 single_statement_only=True,
                 lock_preview=True,
                 require_bound_tenant=True,
+                lock_timeout_ms=2000,
+                idle_in_tx_timeout_ms=15000,
             )
             self._session.open()
         return self._session
@@ -182,6 +184,33 @@ class PhantomMcpServer(McpStdioServer):
 
     def _tools_list(self) -> list[dict[str, Any]]:
         return [
+            {
+                "name": "phantom_draft",
+                "description": (
+                    "Recommended zero-lock write tool: executes one or more SQL statements in an isolated "
+                    "uncommittable session, captures the masked Before/After diff and `draft_ref`, and "
+                    "immediately rolls back so zero row locks are held while thinking."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "statements": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "items": {"type": "string"},
+                            "description": "Ordered list of single SQL statements to execute in one uncommittable draft.",
+                        },
+                        "sql": {
+                            "type": "string",
+                            "description": "Single SQL statement (convenience alternative to `statements`).",
+                        },
+                        "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50},
+                        "offset": {"type": "integer", "minimum": 0, "default": 0},
+                    },
+                    "additionalProperties": False,
+                },
+            },
             {
                 "name": "phantom_sql",
                 "description": (
@@ -222,7 +251,8 @@ class PhantomMcpServer(McpStdioServer):
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "draft_ref": {"type": "string", "description": "Opaque handle returned by phantom_preview or phantom_race_compare."},
+                        "draft_ref": {"type": "string", "description": "Opaque handle returned by phantom_draft, phantom_preview, or phantom_race_compare."},
+                        "summary": {"type": "string", "maxLength": 256, "description": "Plain-English summary shown to the human reviewer (untrusted agent note)."},
                         "operation_id": {"type": "string", "description": "Optional idempotency key."},
                     },
                     "additionalProperties": False,
@@ -303,6 +333,8 @@ class PhantomMcpServer(McpStdioServer):
             raise JsonRpcError(-32602, "tools/call arguments must be an object")
         structured = self._use_structured()
         try:
+            if name == "phantom_draft":
+                return self._call_draft(args, structured)
             if name == "phantom_sql":
                 return self._call_sql(args, structured)
             if name == "phantom_preview":
@@ -345,6 +377,92 @@ class PhantomMcpServer(McpStdioServer):
                 is_error=True,
                 structured=structured,
             )
+
+    def _call_draft(self, args: dict[str, Any], structured: bool) -> dict[str, Any]:
+        """Single-shot zero-lock draft: execute statements -> capture preview -> stash draft_ref -> immediately rollback."""
+        raw_stmts = args.get("statements")
+        raw_sql = args.get("sql")
+        if raw_stmts is not None and raw_sql is not None:
+            raise JsonRpcError(-32602, "phantom_draft accepts either `statements` or `sql`, not both")
+        if raw_stmts is not None:
+            if not isinstance(raw_stmts, list) or not (1 <= len(raw_stmts) <= 20):
+                raise JsonRpcError(-32602, "statements must be a list of 1 to 20 SQL strings")
+            stmts = raw_stmts
+        elif raw_sql is not None:
+            stmts = [raw_sql]
+        else:
+            raise JsonRpcError(-32602, "phantom_draft requires `statements` or `sql`")
+        for s in stmts:
+            if not isinstance(s, str) or not s.strip():
+                raise JsonRpcError(-32602, "every statement must be a non-empty string")
+            if len(s) > _MAX_SQL_CHARS:
+                raise JsonRpcError(-32602, f"sql exceeds max length ({_MAX_SQL_CHARS})")
+            tx_kind = classify_sql_tx_control(s)
+            if tx_kind in ("FORBIDDEN", "COMMIT", "ROLLBACK"):
+                return _tool_result(
+                    {
+                        "ok": False,
+                        "sqlstate": "0A000",
+                        "code": "TX_CONTROL_FORBIDDEN",
+                        "error": "Transaction control statements are not allowed inside phantom_draft (drafts always roll back automatically)",
+                    },
+                    is_error=True,
+                    structured=structured,
+                )
+        limit = args.get("limit", 50)
+        offset = args.get("offset", 0)
+        if isinstance(limit, bool) or not isinstance(limit, int) or not (1 <= limit <= 200):
+            raise JsonRpcError(-32602, "limit must be an integer in [1, 200]")
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise JsonRpcError(-32602, "offset must be a non-negative integer")
+
+        sess = PhantomDraftSession(
+            self._phantom_dsn,
+            tenant=self._tenant,
+            max_total_bytes=_MCP_ROWS_BYTE_BUDGET,
+            single_statement_only=True,
+            lock_preview=True,
+            require_bound_tenant=True,
+            lock_timeout_ms=2000,
+            idle_in_tx_timeout_ms=5000,
+        )
+        results: list[dict[str, Any]] = []
+        try:
+            sess.open()
+            for idx, s in enumerate(stmts, start=1):
+                res = sess.execute(s)
+                results.append({"index": idx, **res})
+                if not res.get("ok", False):
+                    return _tool_result(
+                        {"ok": False, "failed_index": idx, "results": results, "locks_released": True},
+                        is_error=True,
+                        structured=structured,
+                    )
+            prev = sess.preview(limit=limit, offset=offset)
+            envelope = prev.get("envelope")
+            if not isinstance(envelope, dict):
+                raise JsonRpcError(-32603, "preview missing signed envelope")
+            draft_ref = self._stash_envelope(envelope, tx_key=None)
+        finally:
+            sess.close()
+
+        safe_view = {
+            "ok": True,
+            "draft_ref": draft_ref,
+            "locks_released": True,
+            "tenant": prev.get("tenant"),
+            "diff_sha256": prev.get("diff_sha256"),
+            "row_count": prev.get("row_count"),
+            "byte_count": prev.get("byte_count"),
+            "tables": prev.get("tables"),
+            "summary": prev.get("summary"),
+            "deferred_ok": prev.get("deferred_ok"),
+            "deferred_error": prev.get("deferred_error"),
+            "expires_at": prev.get("expires_at"),
+            "page": prev.get("page"),
+            "results": results,
+        }
+        return _tool_result(safe_view, structured=structured)
 
     def _call_sql(self, args: dict[str, Any], structured: bool) -> dict[str, Any]:
         sql_text = args.get("sql")
@@ -414,17 +532,20 @@ class PhantomMcpServer(McpStdioServer):
     def _call_propose(self, args: dict[str, Any], structured: bool) -> dict[str, Any]:
         draft_ref = args.get("draft_ref")
         op_id = args.get("operation_id")
+        summary = args.get("summary")
         if draft_ref is not None and not isinstance(draft_ref, str):
             raise JsonRpcError(-32602, "draft_ref must be a string")
         if op_id is not None and (not isinstance(op_id, str) or not _OP_ID_RE.fullmatch(op_id)):
             raise JsonRpcError(-32602, "operation_id must match ^[A-Za-z0-9_-]{8,64}$")
+        if summary is not None and (not isinstance(summary, str) or len(summary) > 256):
+            raise JsonRpcError(-32602, "summary must be a string up to 256 characters")
         envelope: dict[str, Any] | None = None
         entry_tx_key: tuple[str, int] | None = None
         if draft_ref is not None:
             entry = self._envelopes.get(draft_ref)
             if entry is None:
                 return _tool_result(
-                    {"ok": False, "error": "UNKNOWN_DRAFT_REF", "message": "Call phantom_preview first to get a valid draft_ref"},
+                    {"ok": False, "error": "UNKNOWN_DRAFT_REF", "message": "Call phantom_draft or phantom_preview first to get a valid draft_ref"},
                     is_error=True,
                     structured=structured,
                 )
@@ -438,7 +559,7 @@ class PhantomMcpServer(McpStdioServer):
                 return _tool_result({"ok": False, "error": "PHANTOM_EMPTY_DIFF"}, is_error=True, structured=structured)
 
         tok = self._resolve_token()
-        res = self._client.propose(tok, envelope, operation_id=op_id)
+        res = self._client.propose(tok, envelope, operation_id=op_id, summary=summary)
         if draft_ref is not None:
             popped = self._envelopes.pop(draft_ref, None)
             if popped is not None:

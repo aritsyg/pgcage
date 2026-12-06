@@ -277,7 +277,59 @@ h1 {
 }
 .toast.err { border-color: var(--red); color: var(--red); }
 .toast.show { display: block; }
-.hidden { display: none; }
+.hidden { display: none !important; }
+.impact-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin: 8px 0 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.impact-strip.danger {
+  background: var(--red-bg);
+  border-color: rgba(248, 113, 113, 0.45);
+}
+.impact-headline {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+.agent-note {
+  padding: 8px 11px;
+  margin: 6px 0 8px;
+  border-radius: 8px;
+  background: var(--blue-bg);
+  border: 1px solid rgba(96, 165, 250, 0.3);
+  font-size: 13px;
+  color: var(--text);
+}
+.agent-note-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--blue);
+  margin-right: 6px;
+}
+.undo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--radius);
+  background: var(--green-bg);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
 </style>
 </head>
 <body>
@@ -295,6 +347,11 @@ h1 {
       <button id="refreshBtn" class="btn sm" type="button">Refresh</button>
     </div>
   </header>
+
+  <div id="undoBanner" class="undo-banner hidden">
+    <span id="undoBannerText">Change applied atomically.</span>
+    <button id="undoBannerBtn" class="btn sm undo" type="button">Undo Now (1-Click)</button>
+  </div>
 
   <div class="tabs" role="tablist">
     <button id="tabPending" class="tab active" type="button" role="tab">
@@ -315,8 +372,68 @@ h1 {
 (function () {
   "use strict";
   const CSRF = "__CSRF_TOKEN__";
-  let state = { pending: [], history: [], auto_apply: false, can_undo: false };
+  let state = { pending: [], history: [], auto_apply: false, can_undo: false, one_click_undo: false };
   let activeTab = "pending";
+  let lastApprovedUid = null;
+  let lastAppliedUndoUid = null;
+  let busy = false;
+  let lastStateSig = "";
+
+  function formatMoneyCents(deltaCents) {
+    const sign = deltaCents >= 0 ? "+" : "-";
+    const abs = Math.abs(deltaCents) / 100;
+    return sign + "$" + abs.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function toNum(v) {
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v.trim())) {
+      const n = Number(v.trim());
+      if (Number.isFinite(n)) return n;
+    }
+    return null;
+  }
+
+  function computeNumericDeltas(rows) {
+    const totals = {};
+    let deletes = 0;
+    for (const r of (rows || [])) {
+      const op = String(r.op || "");
+      if (op === "D") deletes += 1;
+      const bef = (r.before && typeof r.before === "object") ? r.before : {};
+      const aft = (r.after && typeof r.after === "object") ? r.after : {};
+      const keys = new Set([...Object.keys(bef), ...Object.keys(aft)]);
+      for (const k of keys) {
+        if (k === "id" || k.endsWith("_id")) continue;
+        const bn = toNum(bef[k]);
+        const an = toNum(aft[k]);
+        if (bn !== null || an !== null) {
+          const d = (an !== null ? an : 0) - (bn !== null ? bn : 0);
+          if (d !== 0) totals[k] = (totals[k] || 0) + d;
+        }
+      }
+    }
+    return { totals, deletes };
+  }
+
+  function renderImpactStrip(rows, rc) {
+    const { totals, deletes } = computeNumericDeltas(rows);
+    const entries = Object.entries(totals);
+    const strip = el("div", "impact-strip" + (deletes > 0 ? " danger" : ""));
+    const parts = [rc + (rc === 1 ? " row affected" : " rows affected")];
+    if (deletes > 0) parts.push(deletes + (deletes === 1 ? " DELETE" : " DELETES"));
+    for (const [col, delta] of entries.slice(0, 4)) {
+      if (col.endsWith("_cents")) {
+        const label = col.replace(/_cents$/, "").replace(/_/g, " ");
+        parts.push(label + " " + formatMoneyCents(delta));
+      } else {
+        const sign = delta >= 0 ? "+" : "";
+        parts.push(col + " " + sign + delta.toLocaleString("en-US"));
+      }
+    }
+    strip.appendChild(el("span", "impact-headline", parts.join(" · ")));
+    return strip;
+  }
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -421,7 +538,7 @@ h1 {
     if (!items.length) {
       const emp = el("div", "empty");
       emp.appendChild(el("div", "", "No drafts awaiting approval."));
-      emp.appendChild(el("div", "muted", "Agent SQL writes are gated at 25P99 until proposed here."));
+      emp.appendChild(el("div", "muted", "AI & engineer writes pause safely here until you tap Approve."));
       pane.appendChild(emp);
       return;
     }
@@ -455,16 +572,21 @@ h1 {
 
       const agentNote = item.args && (item.args.summary || item.args.reason);
       if (agentNote) {
-        card.appendChild(el("div", "muted", "Agent note (untrusted): " + String(agentNote)));
+        const noteEl = el("div", "agent-note");
+        noteEl.appendChild(el("span", "agent-note-lbl", "Agent summary (untrusted)"));
+        noteEl.appendChild(document.createTextNode(String(agentNote)));
+        card.appendChild(noteEl);
       }
 
-      if (!hasDraft) {
+      const rows = (d.page && d.page.rows) || [];
+      if (hasDraft) {
+        card.appendChild(renderImpactStrip(rows, rc));
+      } else {
         const warn = el("div", "diff-row");
         warn.appendChild(el("div", "pill red", "Masked diff failed to load — refresh before approving"));
         card.appendChild(warn);
       }
 
-      const rows = (d.page && d.page.rows) || [];
       const diffList = renderDiffRows(rows);
       card.appendChild(diffList);
 
@@ -531,6 +653,7 @@ h1 {
         }
         approveBtn.disabled = true;
         denyBtn.disabled = true;
+        busy = true;
         try {
           const out = await apiPost("/api/decide", {
             action_uid: item.action_uid,
@@ -539,20 +662,27 @@ h1 {
             reason: reasonInput.value || "",
             display_digest: dec === "APPROVED" ? cardDigest : (cardDigest || null),
           });
+          if (dec === "APPROVED" && !isUndo) {
+            lastApprovedUid = item.action_uid;
+          }
           if (out.applied && out.applied.status === "QUEUED_BEHIND_OTHER") {
             showToast("Approved (queued behind " + String(out.applied.queued_head_action_uid || "").slice(0, 8) + "; no other action was executed)");
           } else if (out.applied && out.applied.ok) {
             showToast("Approved & applied atomically (" + out.applied.row_count + " row(s) in " + out.applied.elapsed_ms + "ms)");
           } else if (out.applied && !out.applied.ok) {
             showToast("Approved, apply refused: " + (out.applied.code || out.applied.error), true);
+          } else if (dec === "APPROVED") {
+            showToast("Approved — applying atomically…");
           } else {
-            showToast("Decision recorded: " + dec);
+            showToast("Denied — 0 rows changed.");
           }
-          await refresh();
+          await refresh(true);
         } catch (err) {
           showToast(String(err.message || err), true);
           approveBtn.disabled = !cardValid;
           denyBtn.disabled = false;
+        } finally {
+          busy = false;
         }
       }
 
@@ -598,23 +728,59 @@ h1 {
       card.appendChild(meta);
 
       if (state.can_undo && !h.undone_by_action_uid) {
-        const undoBtn = el("button", "btn undo", "Propose Atomic Undo");
+        const oneClick = Boolean(state.one_click_undo);
+        const undoBtn = el("button", "btn undo", oneClick ? "Undo Now (1-Click)" : "Propose Atomic Undo");
         undoBtn.type = "button";
         undoBtn.addEventListener("click", async () => {
-          undoBtn.disabled = true;
-          try {
-            await apiPost("/api/undo", { target_action_uid: h.action_uid });
-            showToast("Atomic undo draft created — switch to Pending to approve!");
-            setTab("pending");
-            await refresh();
-          } catch (err) {
-            showToast(String(err.message || err), true);
-            undoBtn.disabled = false;
-          }
+          await triggerUndo(h.action_uid, undoBtn);
         });
         card.appendChild(undoBtn);
       }
       pane.appendChild(card);
+    }
+  }
+
+  async function triggerUndo(targetUid, btnEl) {
+    if (btnEl) btnEl.disabled = true;
+    busy = true;
+    try {
+      const oneClick = Boolean(state.one_click_undo);
+      const out = await apiPost("/api/undo", { target_action_uid: targetUid, immediate: oneClick });
+      if (out.immediate) {
+        lastApprovedUid = null;
+        lastAppliedUndoUid = null;
+        showToast("Undone atomically — database restored to its exact prior state!");
+      } else {
+        showToast("Atomic undo draft created — switch to Pending to approve!");
+        setTab("pending");
+      }
+      await refresh(true);
+    } catch (err) {
+      showToast(String(err.message || err), true);
+      if (btnEl) btnEl.disabled = false;
+    } finally {
+      busy = false;
+    }
+  }
+
+  function updateUndoBanner() {
+    const banner = document.getElementById("undoBanner");
+    const txt = document.getElementById("undoBannerText");
+    const btn = document.getElementById("undoBannerBtn");
+    if (!state.one_click_undo || !lastApprovedUid) {
+      banner.classList.add("hidden");
+      return;
+    }
+    const match = (state.history || []).find((h) => h.action_uid === lastApprovedUid && !h.undone_by_action_uid);
+    if (match) {
+      lastAppliedUndoUid = match.action_uid;
+      txt.textContent = "Applied atomically (" + (match.row_count || 0) + " row(s)). Changed your mind?";
+      btn.disabled = false;
+      banner.classList.remove("hidden");
+    } else {
+      const undone = (state.history || []).find((h) => h.action_uid === lastApprovedUid && h.undone_by_action_uid);
+      if (undone) lastApprovedUid = null;
+      banner.classList.add("hidden");
     }
   }
 
@@ -626,29 +792,53 @@ h1 {
     document.getElementById("historyPane").className = name === "history" ? "" : "hidden";
   }
 
-  async function refresh() {
+  async function refresh(forceRender) {
     try {
-      state = await apiGet("/api/state");
+      const next = await apiGet("/api/state");
+      const sig = JSON.stringify({
+        p: (next.pending || []).map((x) => [x.action_uid, x.draft && x.draft.display_digest]),
+        h: (next.history || []).map((x) => [x.action_uid, x.undone_by_action_uid]),
+        a: next.auto_apply,
+        u: next.one_click_undo,
+      });
+      state = next;
       const wb = document.getElementById("workerBadge");
-      wb.textContent = state.auto_apply ? "Auto-Apply Ready" : "Approve-Only Mode";
-      wb.className = "pill " + (state.auto_apply ? "green" : "blue");
-      renderPending();
-      renderHistory();
+      if (state.auto_apply || state.one_click_undo) {
+        wb.textContent = "Live Auto-Apply";
+        wb.className = "pill green";
+      } else {
+        wb.textContent = "Approve-Only Mode";
+        wb.className = "pill blue";
+      }
+      updateUndoBanner();
+      if (forceRender || sig !== lastStateSig) {
+        lastStateSig = sig;
+        renderPending();
+        renderHistory();
+      }
     } catch (err) {
-      showToast(String(err.message || err), true);
+      if (forceRender) showToast(String(err.message || err), true);
     }
   }
 
   document.getElementById("tabPending").addEventListener("click", () => setTab("pending"));
   document.getElementById("tabHistory").addEventListener("click", () => setTab("history"));
-  document.getElementById("refreshBtn").addEventListener("click", refresh);
+  document.getElementById("refreshBtn").addEventListener("click", () => refresh(true));
+  document.getElementById("undoBannerBtn").addEventListener("click", () => {
+    if (lastAppliedUndoUid) triggerUndo(lastAppliedUndoUid, document.getElementById("undoBannerBtn"));
+  });
 
   if (window.__PHANTOM_PREVIEW_STATE__) {
     state = window.__PHANTOM_PREVIEW_STATE__;
     renderPending();
     renderHistory();
   } else {
-    refresh();
+    refresh(true);
+    setInterval(() => {
+      const ae = document.activeElement;
+      if (busy || (ae && ae.tagName === "INPUT")) return;
+      refresh(false);
+    }, 1500);
   }
 })();
 </script>

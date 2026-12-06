@@ -422,6 +422,8 @@ class PhantomDraftSession:
         single_statement_only: bool = False,
         lock_preview: bool = False,
         require_bound_tenant: bool = False,
+        lock_timeout_ms: int | None = None,
+        idle_in_tx_timeout_ms: int | None = None,
     ) -> None:
         self._dsn = phantom_dsn
         self._tenant = tenant
@@ -431,6 +433,10 @@ class PhantomDraftSession:
         self._single_statement_only = bool(single_statement_only)
         self._lock_preview = bool(lock_preview)
         self._require_bound_tenant = bool(require_bound_tenant)
+        self._lock_timeout_ms = None if lock_timeout_ms is None else max(100, min(int(lock_timeout_ms), 60_000))
+        self._idle_in_tx_timeout_ms = (
+            None if idle_in_tx_timeout_ms is None else max(500, min(int(idle_in_tx_timeout_ms), 300_000))
+        )
         self._conn: psycopg.Connection | None = None
         self._session_id: str = secrets.token_hex(8)
         self._sp_seq = 0
@@ -458,6 +464,13 @@ class PhantomDraftSession:
         self._tx_gen += 1
         self._preview_secret = None
         conn.execute("SET LOCAL TRANSACTION ISOLATION LEVEL READ COMMITTED")
+        if self._lock_timeout_ms is not None:
+            conn.execute("SELECT pg_catalog.set_config('lock_timeout', %s, true)", (f"{self._lock_timeout_ms}ms",))
+        if self._idle_in_tx_timeout_ms is not None:
+            conn.execute(
+                "SELECT pg_catalog.set_config('idle_in_transaction_session_timeout', %s, true)",
+                (f"{self._idle_in_tx_timeout_ms}ms",),
+            )
         if self._tenant is not None:
             res = conn.execute("SELECT pgcage_api.phantom_begin_v1(%s)", (self._tenant,)).fetchone()
             if not (res and isinstance(res[0], dict) and res[0].get("ok") is True):
@@ -988,19 +1001,24 @@ class PhantomClient:
         envelope: dict[str, Any],
         *,
         operation_id: str | None = None,
+        summary: str | None = None,
     ) -> dict[str, Any]:
         """Atomically verify & store a signed phantom draft envelope AND submit a `phantom_apply` action."""
         if operation_id is not None and (not isinstance(operation_id, str) or not _OP_ID_RE.fullmatch(operation_id)):
             raise ValueError("operation_id must match ^[A-Za-z0-9_-]{8,64}$")
+        clean_summary = sanitize_text_line(summary, 256) if isinstance(summary, str) and summary.strip() else ""
         op_id = operation_id or f"ph-apply-{secrets.token_hex(12)}"
         with self._connect(autocommit=False) as conn:
             prop = conn.execute(
                 "SELECT pgcage_api.phantom_propose_v1(%s, %s::pg_catalog.jsonb)",
                 (token, json.dumps(envelope, allow_nan=False)),
             ).fetchone()[0]
+            submit_args = dict(prop["submit_args"])
+            if clean_summary:
+                submit_args["summary"] = clean_summary
             sub = conn.execute(
                 "SELECT pgcage_api.submit_v1(%s, 'phantom_apply', %s, %s::pg_catalog.jsonb)",
-                (token, op_id, json.dumps({"args": prop["submit_args"]}, allow_nan=False)),
+                (token, op_id, json.dumps({"args": submit_args}, allow_nan=False)),
             ).fetchone()[0]
             try:
                 conn.commit()
