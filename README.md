@@ -1,27 +1,28 @@
-# `pgcage` — Safe Production Data Changes for Engineers & AI Copilots
+# `pgcage` — Transactional Speculative Execution & Custody for Postgres
 
-**Run real SQL writes in a Postgres-locked draft, review the exact masked Before/After row diff + totals, and tap Approve or 1-Click Undo — without ever granting raw commit rights.**
+**Let AI agents and engineers run real SQL writes against live PostgreSQL inside a kernel-locked draft, inspect the exact DB-evaluated Before/After diff + totals (with PII masked), and apply or undo atomically — without ever granting raw `COMMIT` rights.**
 
-No custom Postgres extensions. No database migration. No proxy an agent or script can route around. Built on vanilla **PostgreSQL 17+** SQL.
-
----
-
-### How it works in 10 seconds
-
-1. **AI copilots or engineers write freely in a zero-lock draft:** Claude Code, Cursor, or an on-call engineer runs real `UPDATE`, `INSERT`, `DELETE`, or `MERGE` statements (`phantom_draft` executes, captures the diff, and releases all row locks in <100ms).
-2. **PostgreSQL itself blocks raw `COMMIT`:** Even if an agent is prompt-injected or connects directly with raw `psql`, Postgres structurally aborts `COMMIT` (`SQLSTATE 25P99`) — **`0` real rows change**.
-3. **Human reviews exact Before/After diffs & totals:** Instead of guessing what raw SQL might hit, the live auto-refreshing Review UI shows the **exact rows changed**, **dollar/numeric totals**, and **auto-masked PII** (e.g. `g***@navy.mil`) — then applies atomically on **Approve**.
-4. **True 1-Click Undo (with drift protection):** Tap **Undo Now** to snap every row back atomically. If a real user edited any of those rows in the meantime, Postgres refuses to overwrite the newer change.
+Read-only agents are solved. Write agents on stateful production databases are stuck because **verifying a real write requires executing it against live joins, constraints, and balances — and executing mutates reality.** `pgcage` solves this directly inside vanilla **PostgreSQL 17+** (**zero extensions, zero proxy, zero DB migration**).
 
 ---
 
-### Why `pgcage` instead of existing tools?
+### How it works
 
-| Approach | What it does | Why `pgcage` is different |
+1. **Speculative execution against live state (zero cross-turn row locks):** An agent (Claude Code, Cursor, MCP) or engineer runs real `UPDATE`, `INSERT`, `DELETE`, or `MERGE` statements (`phantom_draft` executes against live data, verifies constraints, captures the diff, and rolls back in `<100ms`).
+2. **PostgreSQL itself refuses raw `COMMIT`:** Even if an agent hallucinates, gets prompt-injected, or connects directly via raw `psql` bypassing your app/MCP layer, Postgres aborts finalization at the kernel boundary (`SQLSTATE 25P99`, **`0` rows persisted**).
+3. **Never trust the agent's summary — review the DB-evaluated diff:** The Review UI renders the exact rows, numeric/dollar deltas, and masked PII (`g***@navy.mil`) computed by Postgres itself, then applies atomically on **Approve**.
+4. **Drift-safe 1-Click Undo:** Tap **Undo Now** to invert every row atomically. If a concurrent production write modified any of those rows in the meantime, Postgres detects the drift and refuses to clobber newer data.
+5. **Path from human approval to deterministic autonomy:** Once a workflow is trusted, graduate it on the exact same engine from human approval to **deterministic, DB-enforced policies** — rolling spend caps, threshold auto-approvals, attenuated sub-agent delegation trees, and failover fencing ([Enterprise Governance](docs/enterprise-governance.md)).
+
+---
+
+### Why `pgcage` instead of existing approaches?
+
+| Existing approach | Structural limitation | What `pgcage` does instead |
 | --- | --- | --- |
-| **SQL approval proxies** (Bytebase, hoop.dev, StrongDM, Teleport, Supabase MCP) | Pause & review **raw SQL text** before running | Shows **evaluated Before/After row diffs + totals** from live Postgres data + **drift-safe 1-Click Undo**. Zero proxy to bypass. |
-| **DB branching** (Neon / Supabase branches) | Copy-on-write clone for testing | Great for schema migrations; can't cleanly merge live row edits back into busy prod data, and locks you to one vendor. `pgcage` works on **any** PG 17+ DB. |
-| **Read-only DB credentials** | Blocks all writes | Safe, so AI can only read — a human still has to manually write and run every fix. |
+| **SQL approval proxies & MCP gates** (Bytebase, hoop.dev, StrongDM, Teleport, Supabase MCP) | Review **SQL text** before execution — neither the agent nor human sees what joins/triggers actually mutate; direct DB connections bypass the proxy. | Evaluates real SQL inside Postgres, returns the **exact Before/After row diff + totals**, enforces at the DB kernel, and provides **drift-safe Undo**. |
+| **Copy-on-write DB branching** (Neon, Supabase branches) | Great for DDL/migrations; live branches diverge immediately and can't cleanly merge row mutations back into busy prod data (and lock you into one cloud). | Works on **any** PG 17+ database and applies/undoes exact row diffs against live production with optimistic drift detection. |
+| **Hand-written dry-run APIs** | Forces teams to build custom preview, masking, and rollback endpoints for every workflow. | Compiles directly onto selected operational Postgres tables in one command. |
 
 ---
 
