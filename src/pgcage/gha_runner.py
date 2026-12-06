@@ -63,7 +63,7 @@ _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 _DIRECTORY = getattr(os, "O_DIRECTORY", 0)
 # Anchoring to a directory descriptor needs every call below to accept `dir_fd` (Linux, macOS, the BSDs).
-_DIR_FD_OK = {os.open, os.rename, os.lstat, os.unlink, os.mkdir} <= os.supports_dir_fd
+_DIR_FD_OK = {os.open, os.rename, os.stat, os.unlink, os.mkdir} <= os.supports_dir_fd
 # Upper bound for a lock file or a spec read from the checkout. Real ones are kilobytes.
 MAX_CI_INPUT_BYTES = 16 * 1024 * 1024
 
@@ -312,7 +312,7 @@ def _write_text_secure(name: str, raw: str | os.PathLike[str], text: str, env: M
     try:
         final, final_kw = _at(dfd, parent, base)
         try:
-            existing = os.lstat(final, **final_kw)
+            existing = os.stat(final, follow_symlinks=False, **final_kw)
         except FileNotFoundError:
             existing = None
         if existing is not None:
@@ -355,7 +355,7 @@ def _append_text_secure(name: str, raw: str | os.PathLike[str], text: str, env: 
     try:
         final, final_kw = _at(dfd, parent, base)
         try:
-            _refuse_non_regular(name, os.lstat(final, **final_kw).st_mode)
+            _refuse_non_regular(name, os.stat(final, follow_symlinks=False, **final_kw).st_mode)
         except FileNotFoundError:
             pass
         flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | _NOFOLLOW | _CLOEXEC | getattr(os, "O_NONBLOCK", 0)

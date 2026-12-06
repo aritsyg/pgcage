@@ -155,7 +155,7 @@ _SECRET_WS = " \t\r\n"
 _SECRET_CONTROL_RE = CONTROL_CHARS_RE
 _CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 _NOFOLLOW = "O_NOFOLLOW"  # looked up on every call so a platform (or a test) without it fails closed
-_DIR_FD_OK = {os.open, os.unlink, os.link, os.lstat} <= os.supports_dir_fd
+_DIR_FD_OK = {os.open, os.unlink, os.link, os.stat} <= os.supports_dir_fd
 
 
 def _strerror(exc: OSError) -> str:
@@ -525,7 +525,7 @@ def write_secret_file_atomic(
 
         final_path, final_kw = at(name)
         try:
-            os.lstat(final_path, **final_kw)
+            os.stat(final_path, follow_symlinks=False, **final_kw)
         except FileNotFoundError:
             pass
         else:
@@ -533,76 +533,84 @@ def write_secret_file_atomic(
 
         create_flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, _NOFOLLOW) | _CLOEXEC
 
-        def create_and_fill(entry_path: str, entry_kw: dict[str, Any], *, hidden: bool = False) -> tuple[int, int]:
-            """Create `entry_path` exclusively, write the secret, fsync it. Returns its `(st_dev, st_ino)`.
+        def create_and_fill(entry_path: str, entry_kw: dict[str, Any], *, hidden: bool = False) -> tuple[tuple[int, int], int]:
+            """Create `entry_path` exclusively, write the secret, fsync it. Returns `((st_dev, st_ino), fd)`.
+
+            Keeping `fd` open until after the parent directory fsync pins the inode in the kernel so
+            filesystems like ext4 cannot recycle its inode number if another process unlinks and
+            replaces the name before `withdraw()` checks identity.
 
             `hidden=True` is the no-hard-link fallback, where the file is created under its FINAL name:
             mode 000 until the bytes are durable, then 0600.
             """
             fd = os.open(entry_path, create_flags, 0o000 if hidden else 0o600, **entry_kw)
             try:
-                try:
-                    st = os.fstat(fd)
-                    if hidden:
-                        os.fchmod(fd, 0o000)
-                    elif hasattr(os, "fchmod"):
-                        os.fchmod(fd, 0o600)
-                    _write_all(fd, data)
+                st = os.fstat(fd)
+                if hidden:
+                    os.fchmod(fd, 0o000)
+                elif hasattr(os, "fchmod"):
+                    os.fchmod(fd, 0o600)
+                _write_all(fd, data)
+                os.fsync(fd)
+                if hidden:
+                    os.fchmod(fd, 0o600)
                     os.fsync(fd)
-                    if hidden:
-                        os.fchmod(fd, 0o600)
-                        os.fsync(fd)
-                finally:
-                    os.close(fd)
             except BaseException:
+                os.close(fd)
                 try:
                     os.unlink(entry_path, **entry_kw)
                 except OSError:
                     pass
                 raise
-            return st.st_dev, st.st_ino
+            return (st.st_dev, st.st_ino), fd
 
         stage_path, stage_kw = at(f".{name}.{secrets.token_hex(8)}.tmp")
-        published = create_and_fill(stage_path, stage_kw)
+        published, pub_fd = create_and_fill(stage_path, stage_kw)
         try:
-            link_kw: dict[str, Any] = {"src_dir_fd": dfd, "dst_dir_fd": dfd} if _DIR_FD_OK else {}
-            if os.link in os.supports_follow_symlinks:
-                link_kw["follow_symlinks"] = False
             try:
-                os.link(stage_path, final_path, **link_kw)
-            except FileExistsError:
-                raise FileExistsError(errno.EEXIST, "refusing to overwrite existing secret file", raw) from None
-            except OSError as exc:
-                if exc.errno not in _NO_HARDLINK_ERRNOS:
-                    raise
-                published = create_and_fill(final_path, final_kw, hidden=True)  # no hard links here
-        finally:
-            try:
-                os.unlink(stage_path, **stage_kw)
-            except OSError:
-                pass
+                link_kw: dict[str, Any] = {"src_dir_fd": dfd, "dst_dir_fd": dfd} if _DIR_FD_OK else {}
+                if os.link in os.supports_follow_symlinks:
+                    link_kw["follow_symlinks"] = False
+                try:
+                    os.link(stage_path, final_path, **link_kw)
+                except FileExistsError:
+                    raise FileExistsError(errno.EEXIST, "refusing to overwrite existing secret file", raw) from None
+                except OSError as exc:
+                    if exc.errno not in _NO_HARDLINK_ERRNOS:
+                        raise
+                    os.close(pub_fd)
+                    pub_fd = -1
+                    published, pub_fd = create_and_fill(final_path, final_kw, hidden=True)  # no hard links here
+            finally:
+                try:
+                    os.unlink(stage_path, **stage_kw)
+                except OSError:
+                    pass
 
-        def withdraw() -> bool:
-            """Remove the name published above; True when it is gone AND that removal is durable."""
+            def withdraw() -> bool:
+                """Remove the name published above; True when it is gone AND that removal is durable."""
+                try:
+                    now = os.stat(final_path, follow_symlinks=False, **final_kw)
+                    if (now.st_dev, now.st_ino) != published:
+                        return False  # not the file this call published: never touch it
+                    os.unlink(final_path, **final_kw)
+                    os.fsync(dfd)
+                except OSError:
+                    return False
+                return True
+
             try:
-                now = os.lstat(final_path, **final_kw)
-                if (now.st_dev, now.st_ino) != published:
-                    return False  # not the file this call published: never touch it
-                os.unlink(final_path, **final_kw)
                 os.fsync(dfd)
-            except OSError:
-                return False
-            return True
-
-        try:
-            os.fsync(dfd)
-        except BaseException as exc:  # an interrupt during the fsync withdraws the name too
-            if not withdraw() and isinstance(exc, OSError):
-                raise SecretPublicationUncertain(
-                    f"{raw} was written, but its directory entry could not be made durable "
-                    f"({_strerror(exc)}) and could not be withdrawn cleanly: the file may or may not "
-                    "survive a crash; check for it before retrying") from exc
-            raise
+            except BaseException as exc:  # an interrupt during the fsync withdraws the name too
+                if not withdraw() and isinstance(exc, OSError):
+                    raise SecretPublicationUncertain(
+                        f"{raw} was written, but its directory entry could not be made durable "
+                        f"({_strerror(exc)}) and could not be withdrawn cleanly: the file may or may not "
+                        "survive a crash; check for it before retrying") from exc
+                raise
+        finally:
+            if pub_fd >= 0:
+                os.close(pub_fd)
     finally:
         os.close(dfd)
     return Path(raw)
