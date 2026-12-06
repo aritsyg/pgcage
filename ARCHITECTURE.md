@@ -765,7 +765,11 @@ Opt-in per spec (at installation OR enrolled live via `pgcage migrate` once orph
 | `src/pgcage/mcp_server.py` | Shared MCP JSON-RPC stdio transport and lifecycle (re-exports `DescriptorMcpServer`) |
 | `src/pgcage/v5_runtime.py` | v0.5+ runtime: single-statement `*_v1` client, generic worker, descriptor-driven MCP server over the `exec` login, `init` introspection, `status` |
 | `src/pgcage/gha_runner.py` | Portable CI runner for `pgcage ci` and Forgejo/GitHub Actions; symlink-safe report writers |
-| `src/pgcage/playground.py`, `playground_ui.html` | Local interactive playground: live security labs against an ephemeral cluster |
+| `src/pgcage/phantom_compiler.py` | Uncommittable Layer SQL compiler (`[phantom]`): `25P99` commit abort, diff capture triggers, masked previews, drift-safe atomic apply & undo |
+| `src/pgcage/phantom_runtime.py` | Uncommittable Layer runtime: `PhantomDraftSession`, `PhantomClient`, `PhantomApprover`, `PhantomWorker`, `race_compare` |
+| `src/pgcage/phantom_mcp.py` | Uncommittable MCP JSON-RPC 2.0 stdio server (`phantom_draft`, `phantom_sql`, `phantom_preview`, `phantom_propose`, `phantom_undo`, `phantom_race_compare`) |
+| `src/pgcage/phantom_ui.py`, `phantom_ui.html` | Operational Approve / Masked Diff / Drift-Safe Undo Review UI (loopback-hardened, pairing + CSRF + CSP) |
+| `src/pgcage/phantom_quickstart.py` | Single-operator `pgcage phantom up` / `down` provisioning with split agent/approver secret lanes and `.mcp.json` merge |
 | `src/pgcage/cli.py` | Command-line entrypoints |
 
 The wire contract for every `*_v1` routine is in [docs/sql-contract.md](docs/sql-contract.md). The

@@ -1,4 +1,4 @@
-"""Stage 3 OSS Quickstart tests: `pgcage phantom up | demo | down`, split secret lanes, `.mcp.json` merge & rotation."""
+"""Stage 3 OSS Quickstart tests: `pgcage phantom up | down`, split secret lanes, `.mcp.json` merge & rotation."""
 from __future__ import annotations
 
 import http.client
@@ -18,7 +18,6 @@ from pgcage.phantom_quickstart import (
     _write_private_file_atomic,
     load_connection_file,
     merge_mcp_json,
-    quickstart_demo,
     quickstart_down,
     quickstart_up,
     remove_mcp_json_entry,
@@ -262,48 +261,24 @@ def test_quickstart_up_end_to_end_mcp_ui_rotation_and_down(tmp_path: Path) -> No
             assert leftover == [], leftover
 
 
-@pytest.mark.needs_pg
-def test_quickstart_demo_ephemeral_pg_and_cli_help(tmp_path: Path) -> None:
-    """Live PG 18.7 proof of `pgcage phantom demo` (ephemeral PG + S4 + masked PII) & clean teardown."""
-    agent_dir = tmp_path / "demo_agent"
-    human_dir = tmp_path / "demo_human"
-    mcp_file = tmp_path / ".mcp.json"
-    handle = quickstart_demo(
-        state_dir=agent_dir,
-        human_state_dir=human_dir,
-        write_claude_mcp=True,
-        mcp_path=mcp_file,
-        port=0,
-        serve=False,
-    )
-    try:
-        assert handle.topology == "self_hosted"
-        assert handle.tables == ["app.customers", "app.orders"]
-        ph_dsn, exec_dsn = load_connection_file(handle.agent_conn_file)
-        mcp = PhantomMcpServer(phantom_dsn=ph_dsn, exec_dsn=exec_dsn, token_file=handle.agent_token_file)
-        try:
-            r = mcp._dispatch("tools/call", {"name": "phantom_sql", "arguments": {"sql": "SELECT id, name, credit_cents FROM app.customers ORDER BY id"}})
-            assert r["isError"] is False
-            rows = json.loads(r["content"][0]["text"])["rows"]
-            assert len(rows) == 3 and rows[0][1] == "Ada Lovelace"
-            # Masked email column cannot be SELECTed directly by phantom login!
-            r_pii = mcp._dispatch("tools/call", {"name": "phantom_sql", "arguments": {"sql": "SELECT email FROM app.customers"}})
-            assert r_pii["isError"] is True
-        finally:
-            mcp.close()
-    finally:
-        handle.stop()
-
-    # Verify CLI subcommands parse cleanly
-    with pytest.raises(SystemExit) as ei:
-        pgcage_cli.main(["phantom", "up", "--help"])
-    assert ei.value.code == 0
-    with pytest.raises(SystemExit) as ei2:
-        pgcage_cli.main(["phantom", "demo", "--help"])
-    assert ei2.value.code == 0
-    with pytest.raises(SystemExit) as ei3:
-        pgcage_cli.main(["phantom", "down", "--help"])
-    assert ei3.value.code == 0
+def test_quickstart_cli_help_and_removed_demo_commands() -> None:
+    """Verify real operational `phantom` CLI subcommands parse cleanly and removed demo/playground commands fail."""
+    for argv in (
+        ["phantom", "up", "--help"],
+        ["phantom", "down", "--help"],
+        ["phantom", "mcp", "--help"],
+        ["phantom", "ui", "--help"],
+        ["phantom", "worker", "--help"],
+        ["phantom", "run", "--help"],
+        ["phantom", "repl", "--help"],
+    ):
+        with pytest.raises(SystemExit) as ei:
+            pgcage_cli.main(argv)
+        assert ei.value.code == 0, argv
+    for removed in (["phantom", "demo", "--help"], ["playground", "--help"]):
+        with pytest.raises(SystemExit) as ei_removed:
+            pgcage_cli.main(removed)
+        assert ei_removed.value.code != 0, removed
 
 
 def test_quickstart_security_regressions(tmp_path: Path) -> None:

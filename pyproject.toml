@@ -7,7 +7,7 @@ build-backend = "hatchling.build"
 name = "pgcage"
 # Single source of truth: `__version__` in src/pgcage/__init__.py (see [tool.hatch.version]).
 dynamic = ["version"]
-description = "Postgres-native gate for AI agent actions: declarative policy compiler, per-binding reader isolation, execution-anchored budget pools, atomic projections, forward-only migrations, and read-only CI verification"
+description = "Transactional speculative execution (UNCOMMITTABLE drafts, DB-evaluated diffs, drift-safe Undo) and declarative SQL governance core for PostgreSQL"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -59,11 +59,9 @@ path = "src/pgcage/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/pgcage"]
 
-# The sdist is source, tests, docs and examples. Generated evidence, internal audit notes and
-# one-off receipts stay in the repository only.
+# The sdist is source, tests, docs and examples. CI workflow definitions stay in the repository only.
 [tool.hatch.build.targets.sdist]
 exclude = [
-    "/showcase",
     "/.github",
     "/.forgejo",
 ]

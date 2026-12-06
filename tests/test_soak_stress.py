@@ -1,7 +1,6 @@
-"""Track D pure verification soak & stress tests on live PostgreSQL 18.7.
+"""Track D pure verification soak test on live PostgreSQL 18.7.
 
-1. 1,000-tenant single-backend soak test on the v0.7 spec engine (0 cross-tenant leaks across 3,000 calls on 1 backend).
-2. 50x consecutive PlaygroundEngine.reset() stress test (<2s max, 0 state leakage, 0 stray processes).
+1,000-tenant single-backend soak test on the v0.7 spec engine (0 cross-tenant leaks across 3,000 calls on 1 backend).
 """
 
 from __future__ import annotations
@@ -14,8 +13,7 @@ import pytest
 
 from pgcage.compiler import compile_spec, introspect_spec_tables
 from pgcage.installer import LoginPasswords, install_v5
-from pgcage.pg_harness import create_ephemeral_pg, find_pg_bin, postgres_pids
-from pgcage.playground import PlaygroundEngine
+from pgcage.pg_harness import create_ephemeral_pg
 from pgcage.spec import load_preset
 from pgcage.v5_runtime import PgCageV1Client, generate_token
 
@@ -95,33 +93,3 @@ def test_1000_tenant_pooled_soak_zero_bleed() -> None:
             f"\n[SOAK 1000-TENANT] 3,000 calls (1,000 tenants) on 1 backend in {elapsed:.2f}s "
             f"({3000 / elapsed:.0f} tx/s, 3-call cycle p50={p50:.2f} ms, 0 leaks)"
         )
-
-
-def test_50x_clean_playground_reset_stress() -> None:
-    """50 consecutive PlaygroundEngine resets stay fast (<2s), clean, and leak 0 postgres processes."""
-    bin_dir, _ = find_pg_bin()
-    baseline = set(postgres_pids(bin_dir))
-    engine = PlaygroundEngine.start()
-    reset_times: list[float] = []
-    try:
-        for i in range(50):
-            if i % 10 == 0:
-                engine.run_heist_step("legit_refund")
-                assert engine.simulator.effect_count() == 1
-            snap = engine.reset()
-            ms = float(snap["reset_ms"])
-            reset_times.append(ms)
-            assert ms < 2000.0, f"reset #{i + 1} took {ms:.1f} ms (>= 2000 ms)"
-            assert snap["budget"]["total_used_cents"] == 0
-            assert snap["simulator"]["effect_count"] == 0
-            assert snap["trace"] == []
-            assert snap["pending_approvals"] == []
-    finally:
-        engine.close()
-
-    stray = set(postgres_pids(bin_dir)) - baseline
-    assert not stray, f"stray postgres processes after 50x reset stress: {sorted(stray)}"
-    print(
-        f"\n[STRESS 50x RESET] median={statistics.median(reset_times) * 1000:.1f} ms, "
-        f"max={max(reset_times) * 1000:.1f} ms, stray_pids=0"
-    )

@@ -385,7 +385,7 @@ def test_d16_verify_unwinds_and_delegate_reports_a_failed_connect(tmp_path: Path
 # ==============================================================================================
 
 def test_d13_a_receipt_finishes_a_reclaim_even_with_a_recovery_handler(cage: Cage) -> None:
-    """D-Sol #3 + D-Neon D-03: with a recovery handler registered (the Playground's worker), a pause landing between
+    """D-Sol #3 + D-Neon D-03: with a recovery handler registered, a pause landing between
     `claim_v1` and `recheck_v1` sent a receipt-backed reclaim to RECONCILE_REQUIRED; Go and TypeScript finish it."""
     admin = cage.client("admin")
     uid, _ = _reclaimable(cage, "acme", "1001", "w8d13_acme_0001", receipt=True)

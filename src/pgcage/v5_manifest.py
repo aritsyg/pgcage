@@ -16,7 +16,7 @@ transaction, so the protocol is natively safe behind PgBouncer `pool_mode = tran
    dropped again; then `SET TRANSACTION READ ONLY` (legal mid-transaction on PG 18.7, only ISOLATION LEVEL and
    READ WRITE are restricted after the first query). A top-level create+drop is used instead of a SAVEPOINT
    because a subtransaction that writes is assigned a second XID: the whole check consumes at most ONE XID and
-   it is always rolled back (playground zero-committed-XID proof).
+   it is always rolled back (zero committed XIDs).
 6. Every attestation query runs in that snapshot through the `_v7_check_*` domain helpers over one typed
    `_CheckCtx`. Finally `in_recovery_end := pg_is_in_recovery()`: a change means the server was promoted
    mid-check -> `INCOMPLETE` `STANDBY_PROMOTED_DURING_CHECK` (exit 2).

@@ -34,7 +34,17 @@ Operator & Runtime:
   pgcage release-hold      release an active hold via <prefix>_approver
   pgcage reconcile         scan or resolve a RECONCILE_REQUIRED action via <prefix>_approver
   pgcage mcp               run the MCP JSON-RPC 2.0 stdio server (--descriptor or zero-table --spec)
-  pgcage playground        launch local interactive dark web playground
+
+Uncommittable Layer (PostgreSQL 17+):
+  pgcage phantom up        provision speculative execution + Review UI (+ --claude .mcp.json wiring)
+  pgcage phantom down      tear down Quickstart state, .mcp.json entry, and optional --uninstall
+  pgcage phantom mcp       run the UNCOMMITTABLE MCP JSON-RPC 2.0 stdio server
+  pgcage phantom ui        launch the operational Approve / Masked Diff / Atomic Undo Review UI
+  pgcage phantom worker    run the atomic replay worker via <prefix>_worker
+  pgcage phantom run|repl  run SQL in an uncommittable draft session, preview masked diff, propose
+  pgcage phantom race      evaluate candidate SQL plans in isolated uncommittable drafts
+  pgcage phantom verify    run PhantomOracle WAL verifier and 6-mutant self-test (P1-P6)
+  pgcage approve / undo    approve/deny or propose drift-safe atomic undo for a phantom action
 
 Output contract: a command given `--json` prints exactly one JSON document and a newline on stdout;
 everything else it has to say goes to stderr. Files are written without following symlinks, and
@@ -2643,14 +2653,6 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     return server.serve_stdio()
 
 
-def cmd_playground(args: argparse.Namespace) -> int:
-    from .playground import run_playground
-
-    if getattr(args, "pg_bin", None):
-        os.environ["PGCAGE_PG_BIN"] = args.pg_bin
-    return run_playground(host=args.host, port=args.port)
-
-
 # ----------------------------------------------------------------------------------------------
 # verify: delegation-tree stage (DelegationOracle + delegation mutants)
 # ----------------------------------------------------------------------------------------------
@@ -3205,7 +3207,7 @@ def cmd_phantom_up(args: argparse.Namespace) -> int:
     from .phantom_quickstart import quickstart_up, serve_quickstart_forever
     admin_dsn = args.dsn or os.environ.get("DATABASE_URL", "").strip()
     if not admin_dsn:
-        raise SystemExit("error: pass --dsn <DATABASE_URL> or set DATABASE_URL (or run `pgcage phantom demo`)")
+        raise SystemExit("error: pass --dsn <DATABASE_URL> or set DATABASE_URL")
     if bool(args.harden_s4) and not bool(args.yes):
         console.print(
             "[yellow]--harden-s4 applies cluster-wide PUBLIC revocations (TEMP, large objects, advisory locks, "
@@ -3244,48 +3246,6 @@ def cmd_phantom_up(args: argparse.Namespace) -> int:
             })
         else:
             console.print(f"[green]Quickstart provisioned[/] ({handle.topology}) -> {escape(str(handle.agent_dir))}")
-        return 0
-    return serve_quickstart_forever(handle)
-
-
-def cmd_phantom_demo(args: argparse.Namespace) -> int:
-    from .phantom_quickstart import quickstart_demo, quickstart_down, serve_quickstart_forever
-    try:
-        handle = quickstart_demo(
-            state_dir=args.state_dir,
-            human_state_dir=args.human_state_dir,
-            write_claude_mcp=bool(args.claude),
-            mcp_path=args.mcp_file,
-            host=args.host,
-            port=int(args.port),
-            serve=not bool(args.no_serve),
-            pg_bin=args.pg_bin,
-        )
-    except Exception as exc:
-        msg = sanitize_psycopg_error(exc) if isinstance(exc, psycopg.Error) else sanitize_text_line(exc, 400)
-        raise SystemExit(f"error: {msg}") from None
-    if args.no_serve:
-        try:
-            payload = {
-                "ok": True,
-                "mode": "single_operator_quickstart",
-                "topology": handle.topology,
-                "agent_dir": str(handle.agent_dir),
-                "human_dir": str(handle.human_dir),
-                "mcp_path": str(handle.mcp_path) if handle.mcp_path else None,
-                "tables": handle.tables,
-                "cleaned_up": True,
-            }
-            if args.json:
-                _emit_json(payload)
-            else:
-                console.print(f"[green]Demo verified & cleaned up[/] ({handle.topology})")
-        finally:
-            handle.stop()
-            try:
-                quickstart_down(state_dir=handle.agent_dir)
-            except Exception:
-                pass
         return 0
     return serve_quickstart_forever(handle)
 
@@ -3871,14 +3831,8 @@ def main(argv: list[str] | None = None) -> None:
     sp.add_argument("--summary-md", help="write Markdown verification summary")
     sp.set_defaults(func=cmd_verify)
 
-    sp = sub.add_parser("playground", help="launch interactive dark web playground backed by live local Postgres")
-    sp.add_argument("--host", default="127.0.0.1")
-    sp.add_argument("--port", type=int, default=8765)
-    sp.add_argument("--pg-bin")
-    sp.set_defaults(func=cmd_playground)
-
-    # UNCOMMITTABLE (`pgcage phantom`, Mode B) subcommands + top-level `approve` / `undo`
-    ph_sp = sub.add_parser("phantom", help="UNCOMMITTABLE (Mode B) — uncommittable SQL sandboxes, diff review, MCP, worker & UI")
+    # UNCOMMITTABLE (`pgcage phantom`) subcommands + top-level `approve` / `undo`
+    ph_sp = sub.add_parser("phantom", help="UNCOMMITTABLE — speculative SQL drafts, diff review, MCP, worker & UI")
     ph_sub = ph_sp.add_subparsers(dest="phantom_cmd", required=True)
 
     p1 = ph_sub.add_parser("s4-sql", help="emit superuser S4 catalog hardening SQL for a [phantom] spec")
@@ -3943,18 +3897,6 @@ def main(argv: list[str] | None = None) -> None:
     p9.add_argument("--no-serve", action="store_true", help="provision state without blocking on the UI/worker server")
     p9.add_argument("--json", action="store_true", help=json_help)
     p9.set_defaults(func=cmd_phantom_up)
-
-    p10 = ph_sub.add_parser("demo", help="zero-prerequisite ephemeral local Postgres + UNCOMMITTABLE Quickstart demo")
-    p10.add_argument("--claude", action="store_true", help="atomically merge pgcage-phantom MCP server into .mcp.json")
-    p10.add_argument("--mcp-file", help="custom path for .mcp.json when --claude is passed")
-    p10.add_argument("--state-dir", default=".pgcage", help="agent-lane state directory (default: .pgcage)")
-    p10.add_argument("--human-state-dir", help="override human/approver-lane directory")
-    p10.add_argument("--host", default="127.0.0.1")
-    p10.add_argument("--port", type=int, default=8765)
-    p10.add_argument("--pg-bin", help="optional path to PostgreSQL bin directory")
-    p10.add_argument("--no-serve", action="store_true")
-    p10.add_argument("--json", action="store_true", help=json_help)
-    p10.set_defaults(func=cmd_phantom_demo)
 
     p11 = ph_sub.add_parser("down", help="cleanly tear down Quickstart state, .mcp.json entry, and optional cage uninstall")
     p11.add_argument("--state-dir", default=".pgcage", help="agent-lane state directory (default: .pgcage)")

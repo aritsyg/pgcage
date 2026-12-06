@@ -1,4 +1,4 @@
-"""W6R3 Track 2 (Domains C + D): `try` / audit / catalog trust, the CLI, the SDKs and the playground.
+"""W6R3 Track 2 (Domains C + D): `try` / audit / catalog trust, the CLI, and the SDKs.
 
 Every claim about PostgreSQL is checked against a live PostgreSQL 18.7 cluster: where a finding was "the tool said X
 while the database did Y", the test makes the database do Y and compares.
@@ -591,63 +591,3 @@ def test_d14_python_worker_finishes_a_receipt_backed_reclaimed_claim(cage: Cage)
     assert res is not None and res["result"] == "EXECUTED" and res["external_ref"] == "re_w6d14" and called == []
     assert cage.q("SELECT status FROM pgcage.actions WHERE action_uid = %s", (sub["action_uid"],)) == [("EXECUTED",)]
 
-
-# ----------------------------------------------------------------------------------------------
-# Playground: cross-lab state and expiry (Sol D18, Neon D-05, Fable D6)
-# ----------------------------------------------------------------------------------------------
-
-@pytest.fixture(scope="module")
-def engine() -> Iterator[Any]:
-    from pgcage.playground import PlaygroundEngine
-    eng = PlaygroundEngine.start()
-    try:
-        yield eng
-    finally:
-        eng.close()
-
-
-def _expire(eng: Any, token: str) -> None:
-    from pgcage.tokens import token_sha256
-    eng._superuser_exec("UPDATE pgcage.grants SET expires_at = clock_timestamp() - interval '1 second' "
-                        "WHERE token_sha256 = %s", (token_sha256(token),))
-
-
-def test_d19_playground_labs_never_report_stale_or_borrowed_state(engine: Any) -> None:
-    eng = engine
-    # Lab 6: after a reset (Lab 8 resets) and after the root expired, no key is shown live.
-    eng.run_delegation_tree()
-    assert eng.snapshot_state()["delegation"]["live"] is True
-    eng.run_bijection()
-    d = eng.snapshot_state()["delegation"]
-    assert (d["live"], d["ended"]) == (False, "reset")
-    eng.run_delegation_tree()
-    _expire(eng, eng._deleg["root"])
-    d = eng.snapshot_state()["delegation"]
-    assert (d["live"], d["ended"]) == (False, "expired")
-    with pytest.raises(ValueError, match="mint the delegation tree first"):
-        eng.attempt_delegated("exact")
-
-    # Labs 7 and 8 refuse to judge a cage a Lab 5 tamper changed, instead of reporting their own failure.
-    eng.inject_tamper("policy_drift")
-    with pytest.raises(ValueError, match="tamper 'policy_drift' is active"):
-        eng.run_leak_test()
-    with pytest.raises(ValueError, match="tamper 'policy_drift' is active"):
-        eng.run_journal_attack("valid_pair")
-    eng.recover_tamper()
-
-    # Lab 5 disarm expires Lab 1's pending refund: the step stops WAITING.
-    eng.run_full_heist()
-    assert eng.snapshot_state()["heist"]["frozen_action_uid"] is not None
-    eng.inject_tamper("clone_or_timeline_mismatch")
-    eng.recover_tamper("disarm")
-    snap = eng.snapshot_state()
-    step = next(s for s in snap["heist"]["steps"] if s["id"] == "finance_approval")
-    assert snap["heist"]["frozen_action_uid"] is None and step["result"]["sqlstate"] == "DISARMED"
-
-    # Lab 1 single steps with an expired session grant: renewed, never counted as a blocked attack.
-    _expire(eng, eng.agent_token)
-    before = eng.snapshot_state()["kpis"]["attacks_blocked"]
-    snap = eng.run_heist_step("masked_reads")
-    step = next(s for s in snap["heist"]["steps"] if s["id"] == "masked_reads")
-    assert step["result"]["sqlstate"] != "28000" and snap["kpis"]["attacks_blocked"] == before
-    assert any(t["title"] == "Session keys renewed" for t in snap["trace"])

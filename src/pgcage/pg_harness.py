@@ -1,4 +1,4 @@
-"""Disposable local PostgreSQL cluster for `pgcage demo`, `pgcage playground`, `pgcage doctor` and tests.
+"""Disposable local PostgreSQL cluster for `pgcage dev`, `pgcage doctor`, `pgcage verify` and tests.
 
 Isolation & trust contract (S10 / DD-10):
 - Binaries come ONLY from ownership- and permission-verified locations:

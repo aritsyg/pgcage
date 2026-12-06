@@ -8,15 +8,13 @@ Use this tier when you need **rolling spend caps**, **attenuated sub-agent deleg
 
 ## Live Verification Summary (PostgreSQL 18.7 & PgBouncer 1.26.0)
 
-[![A revoked key comes back after async failover; pgcage refuses every write on the new timeline](../showcase/hero.svg)](../showcase/index.html)
-
-*Recorded on PostgreSQL 18.7 (`fsync = on`) and PgBouncer 1.26.0. Open the self-contained [evidence page](../showcase/index.html) (works offline from `file://`; every dotted value opens its raw JSON receipt in [showcase/evidence.json](../showcase/evidence.json)).*
+*Recorded live on PostgreSQL 18.7 (`fsync = on`) and PgBouncer 1.26.0. Full LSNs, XIDs, WAL byte counts, SHA-256 digests, and mutant witnesses are in [v07_verification_report.md](v07_verification_report.md).*
 
 | What we measured live (PostgreSQL 18.7) | Result |
 | --- | --- |
 | **Leak Test (`pgcage try`) & `Worst-Case Card`** on 4 real unmodified OSS schemas (`supabase-starter`, `basejump`, `calcom` 102 tables, `documenso` 58 tables) | Read-only catalog X-ray in `91.8–226.8 ms` (`xid_assigned = false`); Cal.com `--rehearse`: 5 cage-attributable SQL probes executed & refused (`42501`) · 36 effective-privilege catalog checks · 3 baseline controls (`44 / 44` checks) in `497.1 ms`, rolled back to the byte-identical catalog SHA-256 (`31 / 31` tests, `43 / 43` integer boundary verbs incl. `int2`/`int4`/`int8` minimums with `0` `22003` errors) |
 | **Hierarchical Delegation Trees (`[delegation]`, opt-in)** — client-generated child keys (`delegate_v1`), zero custom SQL crypto, closure table | Monotone attenuation + exact-intent `CAP_ARGS_PINNED` (with mandatory subject pin on table-bound verbs); `192` submits across two `96`-thread crash-injected oversubscribed waves = `0` breaches; `1`-XID atomic subtree guillotine; `pg_dump` = `0` plaintext tokens; `3 / 3` delegation mutants (`D1`–`D3`) killed (`6 / 6` tests) |
-| **Commit-Time Receipt ⇔ Journal Bijection (`[tables.<key>.journal]`, opt-in)** + multi-seed WAL oracle (`--seeds 5`) | `7 / 7` orphan/mismatch refusals at `COMMIT` (`23503`); post-commit DML tamper refused (`23503`); `pg_dump -Fc`/`pg_restore` preserves validated+enforced FKs; `293` commits across 5 seeds (`0` violations) and **`10 / 10` planted SQL mutants killed** ([kill-matrix.svg](../showcase/kill-matrix.svg), `7 / 7` tests + `3 / 3` unified/race tests incl. `30 / 30` concurrent same-grant `submit`/`revoke` races serialized) |
+| **Commit-Time Receipt ⇔ Journal Bijection (`[tables.<key>.journal]`, opt-in)** + multi-seed WAL oracle (`--seeds 5`) | `7 / 7` orphan/mismatch refusals at `COMMIT` (`23503`); post-commit DML tamper refused (`23503`); `pg_dump -Fc`/`pg_restore` preserves validated+enforced FKs; `315` commits across 5 seeds (`0` violations) and **`10 / 10` planted SQL mutants killed** ([witness table](v07_verification_report.md#v070-capability-iii--commit-time-receipt--journal-bijection--multi-seed-wal-oracle), `7 / 7` tests + `3 / 3` unified/race tests incl. `30 / 30` concurrent same-grant `submit`/`revoke` races serialized) |
 | Async replication link severed (`primary_conninfo = ''`), primary killed (`pg_ctl -m immediate`) after a committed revoke, standby promoted | Revoke lost (`1,560` bytes of unshipped WAL). `pgcage` refused every write on timeline 2: `55000 TIMELINE_FAILOVER_FENCE`; `pgcage check` exited `1` (`TIMELINE_CHANGED`) |
 | Same crash with synchronous standby, admin session set to `synchronous_commit = off` | `0` revocations lost, `0` pauses lost (transaction-local `synchronous_commit >= 'on'` inside every mutating RPC; `remote_apply` preserved) |
 | Async rewind loses an admitted action row (`5,256` bytes lost); caller retries on timeline 2 | New `action_uid`, **identical** business-bound `provider_idem_key` (`pgcage_v1_<sha256>` covering `subject_key` + length-prefixed request fields) |
@@ -71,9 +69,6 @@ ttl = "15m"
 ### 3. Plan, install, verify, and run from any Postgres driver
 
 ```bash
-# Interactive dark web playground backed by live local Postgres (8 attack & recovery labs)
-uv run pgcage playground --port 8765
-
 # Verify any pgcage.toml across multiple seeds at every WAL commit + kill planted SQL bugs
 uv run pgcage verify --preset saas_support --seeds 5 --self-test
 

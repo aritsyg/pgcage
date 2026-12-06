@@ -1311,7 +1311,7 @@ def test_pyproject_packaging_contract() -> None:
     assert {d["name"] for d in locked["dev-dependencies"]["dev"]} == {"pytest", "ruff"}, "uv.lock is stale; run `uv lock`"
 
     excluded = data["tool"]["hatch"]["build"]["targets"]["sdist"]["exclude"]
-    assert {"/showcase", "/.github", "/.forgejo"} <= set(excluded)
+    assert {"/.github", "/.forgejo"} <= set(excluded)
     assert data["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == ["src/pgcage"]
     assert set(data["tool"]["ruff"]["lint"]["select"]) >= {"E9", "F63", "F7", "F82"}
 
@@ -1345,12 +1345,13 @@ def test_uv_build_wheel_smoke(tmp_path: Path) -> None:
         names = set(whl.namelist())
         info = f"pgcage-{pgcage.__version__}.dist-info"
         for required in ("pgcage/py.typed", "pgcage/__main__.py", "pgcage/__init__.py", "pgcage/tokens.py",
-                         "pgcage/error_codes.py", "pgcage/gha_runner.py", "pgcage/playground_ui.html",
+                         "pgcage/error_codes.py", "pgcage/gha_runner.py", "pgcage/phantom_ui.html",
                          "pgcage/presets/saas_support.toml", "pgcage/presets/orders_refunds.toml",
                          "pgcage/presets/external_actions.toml", f"{info}/METADATA", f"{info}/entry_points.txt",
                          f"{info}/licenses/LICENSE"):
             assert required in names, required
-        assert not any(n.startswith(("tests/", "showcase/", "examples/")) or "__pycache__" in n for n in names)
+        assert "pgcage/playground.py" not in names and "pgcage/playground_ui.html" not in names
+        assert not any(n.startswith(("tests/", "showcase/", "vault/", "examples/")) or "__pycache__" in n for n in names)
         metadata = whl.read(f"{info}/METADATA").decode("utf-8")
         assert f"\nVersion: {pgcage.__version__}\n" in metadata
         assert "\nLicense-Expression: Apache-2.0\n" in metadata and "\nLicense-File: LICENSE\n" in metadata
@@ -1363,7 +1364,7 @@ def test_uv_build_wheel_smoke(tmp_path: Path) -> None:
         members = sdist.getnames()
     top = {m.split("/")[1] for m in members if m.count("/") >= 1}
     assert {"src", "tests", "pyproject.toml", "README.md", "LICENSE", "action.yml", "action-requirements.txt"} <= top
-    for dev_artifact in ("showcase", ".audit", "day1_receipt.json", "PLAN.md", ".github", ".forgejo"):
+    for dev_artifact in ("showcase", "vault", ".audit", "day1_receipt.json", "PLAN.md", ".github", ".forgejo"):
         assert dev_artifact not in top, dev_artifact
     assert not any("__pycache__" in m for m in members)
 

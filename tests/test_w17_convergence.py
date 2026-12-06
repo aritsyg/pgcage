@@ -573,19 +573,20 @@ def test_w17_cd10_plan_refuses_output_combinations_it_used_to_drop(tmp_path: Pat
 # ---------------------------------------------------------------------------
 
 def test_w17_shipped_text() -> None:
-    """CD-12: the trace and ledger-event rails kept the last sandbox's rows after a 503. CD-4: the Terraform window
-    comment now says a pre-existing identical membership is revoked on close. CD-13a / CD-13b: the delegated
-    status-polling contract and the source map."""
-    html = (REPO / "src" / "pgcage" / "playground_ui.html").read_text(encoding="utf-8")
-    blank = html[html.index("function render() {"):html.index("renderTop();", html.index("function render() {"))]
-    assert 'for (const id of ["chips", "cap", "kpis", "tabs"]) $(id).replaceChildren();' in blank
-    assert 'for (const id of ["trace", "events"]) $(id).replaceChildren();' in blank
-    assert 'for (const id of ["trace-count", "event-count"]) $(id).textContent = "";' in blank
+    """CD-4: the Terraform window comment says a pre-existing identical membership is revoked on close.
+    CD-13a / CD-13b: the delegated status-polling contract and the source map."""
     tf = (REPO / "examples" / "terraform" / "main.tf").read_text(encoding="utf-8")
     assert "is the same pg_auth_members row the window's GRANT reused, so closing revokes it too" in tf
     contract = (REPO / "docs" / "sql-contract.md").read_text(encoding="utf-8")
     assert "exact grant digest (`a.grant_sha256` = the caller's `grant_sha256`)" in contract and "raises `P0404`" in contract
     arch = (REPO / "ARCHITECTURE.md").read_text(encoding="utf-8")
-    for mod in ("`src/pgcage/v5_runtime.py`", "`src/pgcage/gha_runner.py`", "`src/pgcage/playground.py`, `playground_ui.html`"):
+    for mod in (
+        "`src/pgcage/v5_runtime.py`",
+        "`src/pgcage/gha_runner.py`",
+        "`src/pgcage/phantom_compiler.py`",
+        "`src/pgcage/phantom_runtime.py`",
+        "`src/pgcage/phantom_ui.py`, `phantom_ui.html`",
+    ):
         assert f"| {mod} |" in arch, mod
+    assert "playground.py" not in arch
     assert "| `src/pgcage/mcp_server.py` | Descriptor-driven MCP server over the `exec` login |" not in arch

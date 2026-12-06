@@ -10,7 +10,6 @@ import pytest
 from pgcage.pg_harness import find_pg_bin, live_cluster_pids, postgres_pids
 
 _PG_ONLY_MODULES = frozenset({
-    "test_playground",
     "test_r8_closure",
     "test_soak_stress",
     "test_v06_oss_adoption",

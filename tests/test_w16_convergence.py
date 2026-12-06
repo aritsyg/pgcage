@@ -606,7 +606,7 @@ def test_w16_cd7_plan_outputs_never_overwrite_each_other_and_format_needs_from_l
 
 
 # ---------------------------------------------------------------------------
-# CD-8: MCP retry hint, Playground 503, TypeScript wide integers
+# CD-8: MCP retry hint, TypeScript wide integers
 # ---------------------------------------------------------------------------
 
 def test_w16_cd8a_lost_commit_hint_names_operation_id_only_for_verbs() -> None:
@@ -622,16 +622,6 @@ def test_w16_cd8a_lost_commit_hint_names_operation_id_only_for_verbs() -> None:
     assert "list the current state" in json.dumps(srv._guarded(lost, idempotent=False))
     src = (REPO / "src" / "pgcage" / "v5_runtime.py").read_text(encoding="utf-8")
     assert 'return self._guarded(run, pool=pool, operation_id_replay=kind == "verb")' in src
-
-
-def test_w16_cd8b_playground_drops_a_stale_state_on_503() -> None:
-    """CD-8b: after a failed reset `/api/state` answers 503, but the UI kept the previous snapshot (lock PASS badge,
-    live buttons); the reset-required panel shows only without a state."""
-    html = (REPO / "src" / "pgcage" / "playground_ui.html").read_text(encoding="utf-8")
-    assert "err.status = res.status;" in html
-    assert html.count('catch (e2) { if (e2.status === 503) state = null;') == 2 and "keep previous state" not in html
-    blank = html[html.index("function render() {"):html.index("renderTop();", html.index("function render() {"))]
-    assert 'for (const id of ["chips", "cap", "kpis", "tabs"]) $(id).replaceChildren();' in blank
 
 
 def test_w16_cd8c_parse_json_exact_reads_integers_wider_than_a_double(tmp_path: Path) -> None:

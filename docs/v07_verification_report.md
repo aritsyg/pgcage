@@ -1,6 +1,6 @@
 # `pgcage` v0.7.0 Live Verification Report
 
-Every LSN, XID, WAL byte count, timing, SHA-256 digest, and pytest pass/total count below is copied verbatim from [showcase/evidence.json](../showcase/evidence.json) (captured live against real PostgreSQL 18.7 and PgBouncer 1.26 binaries on this machine). Remaining test-design counts (such as concurrent thread counts, probe counts, and mutant IDs) are assertion constants enforced by the linked passing test suites.
+Every LSN, XID, WAL byte count, timing, SHA-256 digest, and pytest pass/total count below was captured live against PostgreSQL 18.7 and PgBouncer 1.26 binaries. Remaining test-design counts (such as concurrent thread counts, probe counts, and mutant IDs) are assertion constants enforced by the linked passing test suites.
 
 ## Toolchain & Environment
 
@@ -10,7 +10,6 @@ Every LSN, XID, WAL byte count, timing, SHA-256 digest, and pytest pass/total co
 - **TypeScript / Node.js:** `Node v22.23.5`, `tsc` (`--noEmit --strict`, `0` diagnostics), `pg`
 - **Go:** `go1.27.4` (`github.com/jackc/pgx/v5`, `go test -race`)
 - **Terraform:** `Terraform 1.9.8` (`cyrilgdn/postgresql 1.27.0`)
-- **Machine-readable evidence bundle:** [showcase/evidence.json](../showcase/evidence.json) · [showcase/index.html](../showcase/index.html)
 
 ---
 
@@ -58,9 +57,9 @@ Every LSN, XID, WAL byte count, timing, SHA-256 digest, and pytest pass/total co
 - **Joint Composition, Audit Hardening, & Same-Grant `submit`/`revoke` Race Closure:**
   - Verified `override_max` + `[delegation]` + `[tables.<key>.journal]` + `pgcage try` + `Worst-Case Card` + `pgcage check` operating together in one live installation, plus `verify_spec --self-test` killing `10 / 10` mutants on a unified delegation + journal + tight `override_max` spec.
   - Closed the `v0.6.0` concurrent same-grant `submit_v1` / `revoke_grant_v1` / `revoke_agent_grant_v1` race (discovered during multi-seed WAL chaos runs) by checking `FOUND` on grant lookup and acquiring `pgcage.tenant_controls FOR NO KEY UPDATE` before marking `revoked_at` (with column-scoped `SELECT (tenant_id)` on `pgcage.grants` for `<prefix>_ops_fn`): **`30 / 30`** barrier-synchronized concurrent races passed `CommitOrderOracle` with **`0` violations** and **`0` live stragglers**.
-- **5-Seed Journaled WAL Oracle (`saas_support` + `[tables.invoices.journal]`, seeds `42..46`, captured in `showcase/capture_evidence.py` and verified in `test_s3_bijection_and_chaos.py`):**
+- **5-Seed Journaled WAL Oracle (`saas_support` + `[tables.invoices.journal]`, seeds `42..46`, verified in `tests/test_s3_bijection_and_chaos.py`):**
   - **`315` commits** checked across 5 seeds (`63 × 5`) with **`0` invariant violations**.
-  - **`10 / 10` planted SQL mutants killed** (exact witnesses from [showcase/evidence.json](../showcase/evidence.json); rendered in [showcase/kill-matrix.svg](../showcase/kill-matrix.svg)):
+  - **`10 / 10` planted SQL mutants killed**:
 
 | Mutant | Sabotage | Status | Killer Invariant / Probe | First Witness |
 | --- | --- | --- | --- | --- |

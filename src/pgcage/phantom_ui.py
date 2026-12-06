@@ -1,6 +1,6 @@
 """Zero-dependency mobile-first Approve / Masked Diff / Atomic Undo HTTP server (`pgcage phantom ui`).
 
-Security posture (matches `pgcage.playground` loopback hardening + pairing authentication):
+Security posture (loopback hardening + pairing authentication):
 - Binds strictly to IPv4 loopback (`127.0.0.1` or `localhost`) unless `allow_lan=True` AND explicit
   `allowed_hosts` are supplied by the operator.
 - Requires out-of-band pairing (`/?pair=<secret>` or `POST /api/pair`) to mint an `HttpOnly;

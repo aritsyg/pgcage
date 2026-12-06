@@ -544,19 +544,11 @@ def test_w15_ab9b_pred_seed_handles_infinity(pg: EphemeralPostgres) -> None:
 # ---------------------------------------------------------------------------
 
 def test_w15_shipped_text_fixes() -> None:
-    """CD-8d: the playground's run-all and reset buttons start disabled and stay so until the first state arrives.
-    CD-6: the Terraform window comment and README carry the rename caveat. CD-9e: the rehearsal `transaction_timeout`
-    fence needs PostgreSQL 17+. CD-9j: eight labs; the MCP edge comment lists what `_arg_text` refuses."""
-    ui = (REPO / "src/pgcage/playground_ui.html").read_text(encoding="utf-8")
-    assert '<button class="btn primary" id="btn-all" type="button" disabled>' in ui
-    assert '<button class="btn" id="btn-reset" type="button" disabled>' in ui
-    boot = ui[ui.index("(async function boot()"):]
-    assert re.search(r"busy = true;.*?try \{.*?\} finally \{\s*busy = false;\s*render\(\);", boot, re.S), boot[:600]
+    """CD-6: the Terraform window comment and README carry the rename caveat. CD-9e: the rehearsal `transaction_timeout`
+    fence needs PostgreSQL 17+. CD-9j: the MCP edge comment lists what `_arg_text` refuses."""
     assert "cannot be left behind unless the role was renamed" in (REPO / "examples/terraform/main.tf").read_text()
     assert "Never remove a\nrenamed owner's old name from `owner_set_roles`" in (REPO / "examples/terraform/README.md").read_text()
     assert "`transaction_timeout` fence on PostgreSQL 17+" in (REPO / "ARCHITECTURE.md").read_text(encoding="utf-8")
-    readme = (REPO / "README.md").read_text(encoding="utf-8")
-    assert "(8 live attack & recovery labs)" in readme and "5 live attack" not in readme
     runtime = (REPO / "src/pgcage/v5_runtime.py").read_text(encoding="utf-8")
     comment = runtime[runtime.index("# Characters an agent may never put"):runtime.index("_FORBIDDEN_TEXT = ")]
     assert "C1 controls, U+061C ARABIC LETTER MARK" in comment and "TAG block" in comment.split("plus what")[0], comment

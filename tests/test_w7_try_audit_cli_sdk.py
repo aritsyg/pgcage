@@ -599,30 +599,8 @@ def test_d15_typescript_submit_is_lossless_and_pool_waits_are_not_unknown_outcom
 
 
 # ==============================================================================================
-# Domain D: playground, MCP demo, demo / verify-sandbox signals
+# Domain D: MCP example & cleanup signals
 # ==============================================================================================
-
-@pytest.fixture(scope="module")
-def engine() -> Iterator[Any]:
-    from pgcage.playground import PlaygroundEngine
-    eng = PlaygroundEngine.start()
-    try:
-        yield eng
-    finally:
-        eng.close()
-
-
-def test_d14_playground_heist_stops_waiting_when_its_deadline_passes(engine: Any) -> None:
-    """D-Sol D10: after the 15-minute approval window the refund left the decision queue, and Lab 1 still said WAITING."""
-    engine.run_full_heist()
-    uid = engine.snapshot_state()["heist"]["frozen_action_uid"]
-    assert uid is not None
-    engine._superuser_exec("UPDATE pgcage.actions SET expires_at = clock_timestamp() - interval '1 second' "
-                           "WHERE action_uid = %s", (uid,))
-    snap = engine.snapshot_state()
-    step = next(s for s in snap["heist"]["steps"] if s["id"] == "finance_approval")
-    assert snap["heist"]["frozen_action_uid"] is None and step["result"]["sqlstate"] == "EXPIRED"
-    assert all(p["action_uid"] != uid for p in snap["pending_approvals"])
 
 
 def test_d14_mcp_demo_tracks_a_committed_install_whose_cli_then_failed(tmp_path: Path) -> None:

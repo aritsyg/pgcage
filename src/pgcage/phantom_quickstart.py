@@ -1,4 +1,4 @@
-"""OSS Progressive-Disclosure Quickstart Front Door for UNCOMMITTABLE (`pgcage phantom up | demo | down`).
+"""OSS Progressive-Disclosure Quickstart Front Door for UNCOMMITTABLE (`pgcage phantom up | down`).
 
 Layered strictly on top of the untouched Enterprise Split-Custody engine:
 - Honest Single-Operator Quickstart Mode: clearly separates Agent-lane credentials (`./.pgcage/`, 0700)
@@ -8,8 +8,7 @@ Layered strictly on top of the untouched Enterprise Split-Custody engine:
 - Admin DSN is NEVER persisted to disk; derived role DSNs copy ONLY an explicit allowlist of endpoint
   and server-verification parameters (never client certificates, private keys, passfiles, or options).
 - Real user databases (`up`) default to `topology = "cloud"` (never silently applying target-database S4
-  PUBLIC revocations unless `--harden-s4` is explicitly confirmed); `demo` runs ephemeral local PG
-  with full S4 hardening out of the box.
+  PUBLIC revocations unless `--harden-s4` is explicitly confirmed).
 - Idempotent re-runs (`up` reuses a verified matching instance cleanly) and ownership-verified teardown
   (`down` removes only allowlisted files owned by the instance — never blind `shutil.rmtree`).
 """
@@ -48,13 +47,11 @@ from .roles import V5RoleRegistry
 from .spec import CageSpec, SpecError, parse_spec_dict
 from .tokens import new_token, token_sha256
 from .v5_manifest import capture_manifest_v7, check_manifest_v7
-from .verifier import logical_verify_cluster
 
 __all__ = [
     "QuickstartHandle",
     "load_connection_file",
     "merge_mcp_json",
-    "quickstart_demo",
     "quickstart_down",
     "quickstart_up",
     "remove_mcp_json_entry",
@@ -490,7 +487,7 @@ def _discover_candidate_tables(
             raise ValueError(f"requested table(s) not found or missing immediate PRIMARY KEY: {missing}")
     if not out:
         raise ValueError(
-            "no eligible tables with an immediate PRIMARY KEY found; pass --tables schema.table or run `pgcage phantom demo`"
+            "no eligible tables with an immediate PRIMARY KEY found; pass --tables schema.table"
         )
     return out
 
@@ -836,12 +833,10 @@ class QuickstartHandle:
     pair_secret: str | None = None
     tables: list[str] | None = None
     reused_existing: bool = False
-    demo_mode: bool = False
     _stop_ev: threading.Event | None = None
     _worker_thread: threading.Thread | None = None
     _rotator_thread: threading.Thread | None = None
     _ui_server: Any = None
-    _ephemeral_cm: Any = None
     _lock_fd: int | None = None
 
     def stop(self) -> None:
@@ -871,11 +866,6 @@ class QuickstartHandle:
             except OSError:
                 pass
             self._lock_fd = None
-        if self._ephemeral_cm is not None:
-            try:
-                self._ephemeral_cm.__exit__(None, None, None)
-            finally:
-                self._ephemeral_cm = None
 
 
 def _normalize_table_names(tables: list[str]) -> set[str]:
@@ -1098,8 +1088,6 @@ def quickstart_up(
     port: int = 8765,
     serve: bool = True,
     rotate_interval_s: float = _AGENT_ROTATE_INTERVAL_S,
-    _ephemeral_cm: Any = None,
-    _demo_mode: bool = False,
 ) -> QuickstartHandle:
     """Provision (idempotently) and optionally launch the 1-command OSS Quickstart stack."""
     agent_dir = _norm_no_follow(state_dir)
@@ -1111,7 +1099,7 @@ def quickstart_up(
         _validate_non_overlap(agent_dir, _norm_no_follow(human_state_dir))
 
     # 1. Idempotent reuse check: if local Quickstart state already matches a live PASSing cage, reuse it!
-    expected_topology = "self_hosted" if (harden_s4 or _demo_mode) else "cloud"
+    expected_topology = "self_hosted" if harden_s4 else "cloud"
     reused = _try_load_reusable_instance(
         admin_dsn=admin_dsn,
         agent_dir=agent_dir,
@@ -1244,7 +1232,7 @@ def quickstart_up(
             created_files.append(h_dir / "quickstart.lock")
 
             # Show exact target-database S4 revocations BEFORE applying when --harden-s4 is requested on a real DB!
-            if topology == "self_hosted" and comp.phantom_s4_sql and not _demo_mode:
+            if topology == "self_hosted" and comp.phantom_s4_sql:
                 print(
                     "[pgcage] Applying explicit --harden-s4 target-database PUBLIC revocations:\n"
                     + comp.phantom_s4_sql.strip(),
@@ -1321,7 +1309,6 @@ def quickstart_up(
                 "instance_id": instance_id,
                 "role_prefix": role_prefix,
                 "topology": topology,
-                "demo": _demo_mode,
                 "tables": table_names,
                 "db_identity": db_ident,
                 "human_state_dir": str(h_dir),
@@ -1345,8 +1332,6 @@ def quickstart_up(
             mcp_entry_sha256=mcp_sha,
             tables=table_names,
             reused_existing=(reused is not None),
-            demo_mode=_demo_mode,
-            _ephemeral_cm=None,
         )
 
         if not serve:
@@ -1356,7 +1341,6 @@ def quickstart_up(
                 finally:
                     os.close(lock_fd)
                 lock_fd = None
-            handle._ephemeral_cm = _ephemeral_cm
             return handle
 
         handle._lock_fd = lock_fd
@@ -1413,7 +1397,6 @@ def quickstart_up(
         rt.start()
         handle._worker_thread = wt
         handle._rotator_thread = rt
-        handle._ephemeral_cm = _ephemeral_cm
         return handle
     except BaseException:
         # Clean rollback of handle, advisory lock, freshly installed DB cage, MCP entry, & newly created files!
@@ -1439,7 +1422,7 @@ def quickstart_up(
                 except Exception:
                     pass
             db_rollback_ok = True
-            if db_installed_fresh and installed_spec is not None and not _demo_mode:
+            if db_installed_fresh and installed_spec is not None:
                 try:
                     uninstall_v5(admin_dsn, installed_spec, drop_roles=True)
                 except Exception:
@@ -1458,116 +1441,6 @@ def quickstart_up(
                             os.rmdir(d)
                         except OSError:
                             pass
-        raise
-
-
-def quickstart_demo(
-    *,
-    state_dir: str | Path = ".pgcage",
-    human_state_dir: str | Path | None = None,
-    write_claude_mcp: bool = False,
-    mcp_path: str | Path | None = None,
-    host: str = "127.0.0.1",
-    port: int = 8765,
-    serve: bool = True,
-    pg_bin: str | Path | None = None,
-) -> QuickstartHandle:
-    """Spin up an ephemeral local PostgreSQL with realistic sample tables + masked email PII and launch Quickstart."""
-    cm = logical_verify_cluster(pg_bin)
-    pg = cm.__enter__()
-    try:
-        with psycopg.connect(pg.dsn(dbname="postgres"), autocommit=True) as c:
-            c.execute("CREATE DATABASE pgcage_demo")
-        demo_dsn = pg.dsn(dbname="pgcage_demo")
-        with psycopg.connect(demo_dsn, autocommit=True) as c:
-            c.execute("CREATE ROLE app_owner NOLOGIN")
-            c.execute("CREATE SCHEMA app AUTHORIZATION app_owner")
-            c.execute("""
-                CREATE TABLE app.customers (
-                    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-                    name text NOT NULL,
-                    email text NOT NULL,
-                    plan text NOT NULL,
-                    credit_cents bigint NOT NULL DEFAULT 0
-                )
-            """)
-            c.execute("""
-                CREATE TABLE app.orders (
-                    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-                    customer_id bigint NOT NULL REFERENCES app.customers(id),
-                    status text NOT NULL,
-                    total_cents bigint NOT NULL
-                )
-            """)
-            c.execute("ALTER TABLE app.customers OWNER TO app_owner")
-            c.execute("ALTER TABLE app.orders OWNER TO app_owner")
-            c.execute("""
-                INSERT INTO app.customers (id, name, email, plan, credit_cents) VALUES
-                  (1, 'Ada Lovelace', 'ada@analytical.io', 'enterprise', 50000),
-                  (2, 'Grace Hopper', 'grace@navy.mil', 'pro', 15000),
-                  (3, 'Alan Turing', 'alan@bletchley.uk', 'starter', 2500)
-            """)
-            c.execute("SELECT pg_catalog.setval(pg_catalog.pg_get_serial_sequence('app.customers', 'id'), 10)")
-            c.execute("""
-                INSERT INTO app.orders (id, customer_id, status, total_cents) VALUES
-                  (101, 1, 'paid', 120000),
-                  (102, 2, 'refund_requested', 4900),
-                  (103, 3, 'pending', 1900)
-            """)
-            c.execute("SELECT pg_catalog.setval(pg_catalog.pg_get_serial_sequence('app.orders', 'id'), 200)")
-        handle = quickstart_up(
-            admin_dsn=demo_dsn,
-            state_dir=state_dir,
-            human_state_dir=human_state_dir,
-            tables=["app.customers", "app.orders"],
-            role_prefix="phdemo",
-            harden_s4=True,
-            write_claude_mcp=write_claude_mcp,
-            mcp_path=mcp_path,
-            host=host,
-            port=port,
-            serve=serve,
-            _ephemeral_cm=cm,
-            _demo_mode=True,
-        )
-        if serve:
-            try:
-                from .phantom_mcp import PhantomMcpServer
-
-                ph_dsn, ex_dsn = load_connection_file(handle.agent_conn_file)
-                mcp = PhantomMcpServer(phantom_dsn=ph_dsn, exec_dsn=ex_dsn, token_file=handle.agent_token_file)
-                try:
-                    rd = mcp._dispatch(
-                        "tools/call",
-                        {
-                            "name": "phantom_draft",
-                            "arguments": {
-                                "statements": [
-                                    "UPDATE app.orders SET status = 'refunded' WHERE id = 102",
-                                    "UPDATE app.customers SET credit_cents = credit_cents + 4900 WHERE id = 2",
-                                ],
-                            },
-                        },
-                    )
-                    if not rd.get("isError"):
-                        draft_ref = json.loads(rd["content"][0]["text"])["draft_ref"]
-                        mcp._dispatch(
-                            "tools/call",
-                            {
-                                "name": "phantom_propose",
-                                "arguments": {
-                                    "draft_ref": draft_ref,
-                                    "summary": "Refund Grace Hopper's $49.00 order (#102) and add $49.00 store credit",
-                                },
-                            },
-                        )
-                finally:
-                    mcp.close()
-            except Exception:
-                pass
-        return handle
-    except BaseException:
-        cm.__exit__(None, None, None)
         raise
 
 
@@ -1820,7 +1693,6 @@ def quickstart_down(
 
         retain_uninstall_meta = (
             not uninstall
-            and not bool(meta.get("demo"))
             and isinstance(lock_identity or meta.get("db_identity"), dict)
             and (agent_dir / "phantom.toml").exists()
         )
@@ -1870,9 +1742,7 @@ def quickstart_down(
 def serve_quickstart_forever(handle: QuickstartHandle) -> int:
     """Serve Quickstart UI + worker until SIGINT/SIGTERM with non-blocking signal handling & honest custody banner."""
     assert handle._ui_server is not None
-    if handle.demo_mode:
-        mode_note = "Single-Operator Quickstart (ephemeral local PG + S4 hardening)"
-    elif handle.topology == "self_hosted":
+    if handle.topology == "self_hosted":
         mode_note = "Single-Operator Quickstart (self-hosted S4 hardening on your database)"
     else:
         mode_note = "Single-Operator Quickstart (cloud posture; target-database S4 not applied)"
@@ -1917,9 +1787,4 @@ def serve_quickstart_forever(handle: QuickstartHandle) -> int:
         signal.signal(signal.SIGINT, prev_int)
         signal.signal(signal.SIGTERM, prev_term)
         handle.stop()
-        if handle.demo_mode:
-            try:
-                quickstart_down(state_dir=handle.agent_dir)
-            except Exception:
-                pass
     return 0
