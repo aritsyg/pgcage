@@ -43,6 +43,8 @@ Uncommittable Layer (PostgreSQL 17+):
   pgcage phantom worker    run the atomic replay worker via <prefix>_worker
   pgcage phantom run|repl  run SQL in an uncommittable draft session, preview masked diff, propose
   pgcage phantom race      evaluate candidate SQL plans in isolated uncommittable drafts
+  pgcage phantom sync      detect enrolled table schema drift (--ci) and sync phantom safely (--apply)
+  pgcage phantom promote   promote Stage 2 phantom workflow to Stage 3 pgcage.toml (--bind-tables)
   pgcage phantom verify    run PhantomOracle WAL verifier and 6-mutant self-test (P1-P6)
   pgcage approve / undo    approve/deny or propose drift-safe atomic undo for a phantom action
 
@@ -3405,6 +3407,78 @@ def cmd_phantom_verify(args: argparse.Namespace) -> int:
 
 
 @_unwinding
+def cmd_phantom_sync(args: argparse.Namespace) -> int:
+    from .phantom_sync import PhantomSyncError, sync_phantom_schema
+
+    dsn = (
+        args.dsn
+        or os.environ.get("PGCAGE_ADMIN_DSN", "").strip()
+        or os.environ.get("PGCAGE_DSN", "").strip()
+        or None
+    )
+    if not dsn:
+        msg = "error: pass --dsn <postgres_dsn> or set PGCAGE_ADMIN_DSN / PGCAGE_DSN"
+        if args.json:
+            _emit_json({"ok": False, "status": "error", "error": msg, "exit_code": 2})
+        else:
+            print(msg, file=sys.stderr)
+        return 2
+
+    try:
+        res = sync_phantom_schema(
+            dsn,
+            spec_path=args.spec,
+            state_dir=args.state_dir,
+            apply=bool(args.apply),
+            ci=bool(args.ci),
+            sql_out=args.sql_out,
+        )
+    except (PhantomSyncError, SpecError, ValueError, FileNotFoundError, psycopg.Error) as exc:
+        msg = str(exc)
+        if args.json:
+            _emit_json({"ok": False, "status": "error", "error": msg, "exit_code": 2})
+        else:
+            print(f"error: {msg}", file=sys.stderr)
+        return 2
+
+    if args.json:
+        _emit_json(res)
+    else:
+        status = res["status"]
+        if status == "in_sync":
+            console.print(
+                f"[bold green]pgcage phantom sync: IN SYNC[/] "
+                f"(rev={res['current_rev']}, tables={len(res['tables'])})"
+            )
+        elif status == "synced":
+            console.print(
+                f"[bold green]pgcage phantom sync: APPLIED[/] "
+                f"(rev={res['current_rev']}, drifts={res['drift_count']}, "
+                f"statements={res['sql_statement_count']})"
+            )
+        elif status == "drifted":
+            console.print(
+                f"[bold yellow]pgcage phantom sync: DRIFT DETECTED[/] "
+                f"({res['drift_count']} change(s); run with --apply to sync)"
+            )
+            for d in res["drifts"]:
+                console.print(f"  - [{d.get('table_key') or 'cage'}] {d['kind']}: {d.get('detail', '')}")
+            if res.get("sql_out"):
+                console.print(f"[cyan]Wrote deterministic SQL update plan -> {escape(str(res['sql_out']))}[/]")
+        else:
+            console.print(
+                f"[bold red]pgcage phantom sync: INVALID / BLOCKING DRIFT[/] "
+                f"({res['blocking_count']} blocking issue(s))"
+            )
+            for d in res["drifts"]:
+                tag = "[red]BLOCKING[/]" if d.get("blocking") else "[yellow]drift[/]"
+                console.print(f"  - {tag} [{d.get('table_key') or 'cage'}] {d['kind']}: {d.get('detail', '')}")
+            if res.get("validation_error"):
+                console.print(f"  [red]validation:[/] {escape(str(res['validation_error']))}")
+    return int(res["exit_code"])
+
+
+@_unwinding
 def cmd_phantom_promote(args: argparse.Namespace) -> int:
     from .phantom_promote import promote_phantom_to_spec
 
@@ -3416,6 +3490,27 @@ def cmd_phantom_promote(args: argparse.Namespace) -> int:
             "PGCAGE_APPROVER_TOKEN",
             allow_k8s=bool(args.allow_k8s_secret_symlink),
         )
+    live_dsn = (
+        args.dsn
+        or os.environ.get("PGCAGE_ADMIN_DSN", "").strip()
+        or os.environ.get("PGCAGE_DSN", "").strip()
+        or None
+    )
+    tables_list: list[str] | None = None
+    if args.tables:
+        parsed_tables: list[str] = []
+        for item in args.tables:
+            for part in str(item).split(","):
+                p = part.strip()
+                if p:
+                    parsed_tables.append(p)
+        if parsed_tables:
+            tables_list = parsed_tables
+    req_statuses: list[str] | None = None
+    if args.require_status:
+        req_statuses = [p.strip() for p in str(args.require_status).split(",") if p.strip()]
+
+    want_state_dir = bool(args.from_live or args.draft_uid or args.action_uid)
     res = promote_phantom_to_spec(
         verb=args.verb,
         pool=args.pool,
@@ -3432,17 +3527,28 @@ def cmd_phantom_promote(args: argparse.Namespace) -> int:
         description=args.description,
         approver_dsn=appr_dsn,
         approver_token=appr_tok,
-        state_dir=None if appr_dsn else (args.state_dir if args.from_live else None),
+        state_dir=None if appr_dsn else (args.state_dir if want_state_dir else None),
         draft_uid=args.draft_uid,
         action_uid=args.action_uid,
         out_path=args.out,
+        bind_tables=bool(args.bind_tables),
+        dsn=live_dsn if args.bind_tables else None,
+        tables=tables_list,
+        target_table=args.target_table,
+        tenancy=args.tenancy,
+        tenant_column=args.tenant_column,
+        require_statuses=req_statuses,
+        ceiling_used=args.ceiling_used,
+        ceiling_limit=args.ceiling_limit,
+        spec_path=args.spec,
     )
     if args.json:
         _emit_json(res)
     elif args.out:
+        tbl_note = f", table={res['target_table']}" if res.get("target_table") else ""
         console.print(
             f"[bold green]Promoted Stage 2 -> Stage 3 spec:[/] {args.out} "
-            f"(verb={res['verb']}, pool={res['pool']}, cap={res['cap']}, auto_max={res['auto_max']})"
+            f"(verb={res['verb']}{tbl_note}, pool={res['pool']}, cap={res['cap']}, auto_max={res['auto_max']})"
         )
     else:
         sys.stdout.write(res["toml"])
@@ -4016,6 +4122,19 @@ def main(argv: list[str] | None = None) -> None:
     p8.add_argument("--json", action="store_true", help=json_help)
     p8.set_defaults(func=cmd_phantom_verify)
 
+    p13 = ph_sub.add_parser(
+        "sync",
+        help="detect catalog drift on enrolled [phantom] tables (--ci) and safely update compiled definitions (--apply)",
+    )
+    p13.add_argument("--dsn", "--admin-dsn", dest="dsn", help="admin PostgreSQL DSN (default: PGCAGE_ADMIN_DSN or PGCAGE_DSN)")
+    p13.add_argument("--spec", help="path to [phantom] pgcage.toml (default: --state-dir/phantom.toml or pgcage.spec_revisions)")
+    p13.add_argument("--state-dir", help="Quickstart state directory containing phantom.toml (e.g. .pgcage)")
+    p13.add_argument("--apply", action="store_true", help="apply the deterministic transactional SQL update plan")
+    p13.add_argument("--ci", action="store_true", help="CI exit codes: 0=in-sync, 1=drifted/migration needed, 2=error/invalid")
+    p13.add_argument("-o", "--sql-out", dest="sql_out", help="write deterministic SQL update plan to this file")
+    p13.add_argument("--json", action="store_true", help=json_help)
+    p13.set_defaults(func=cmd_phantom_sync)
+
     p12 = ph_sub.add_parser(
         "promote",
         help="promote an approved Stage 2 phantom workflow into a Stage 3 pgcage.toml autonomous custody spec",
@@ -4033,6 +4152,16 @@ def main(argv: list[str] | None = None) -> None:
     p12.add_argument("--ttl", default="15m")
     p12.add_argument("--delegation", action="store_true", help="enable attenuated sub-agent delegation trees")
     p12.add_argument("--description", help="optional human description for the promoted verb")
+    p12.add_argument("--bind-tables", action="store_true", help="introspect live Postgres tables to emit a full table-bound Stage 3 pgcage.toml")
+    p12.add_argument("--dsn", "--admin-dsn", dest="dsn", help="live PostgreSQL DSN for --bind-tables introspection (default: PGCAGE_ADMIN_DSN or PGCAGE_DSN)")
+    p12.add_argument("--spec", help="optional Stage 2 phantom.toml spec to read enrolled tables from")
+    p12.add_argument("--tables", action="append", help="comma-separated or repeated schema.table list for --bind-tables")
+    p12.add_argument("--target-table", help="logical table key to bind [verbs.<verb>] to in --bind-tables mode")
+    p12.add_argument("--tenancy", choices=("single", "column"), help="override cage tenancy mode in --bind-tables mode")
+    p12.add_argument("--tenant-column", help="explicit tenant column name when --tenancy column")
+    p12.add_argument("--require-status", help="comma-separated allowed status values for [verbs.<verb>.require.<col>]")
+    p12.add_argument("--ceiling-used", help="explicit numeric used column for [verbs.<verb>.ceiling]")
+    p12.add_argument("--ceiling-limit", help="explicit numeric limit column for [verbs.<verb>.ceiling]")
     p12.add_argument("--state-dir", default=".pgcage", help="Quickstart state dir when --from-live is set")
     p12.add_argument("--from-live", action="store_true", help="inspect a live phantom draft/history item to size ceilings")
     p12.add_argument("--approver-dsn", help="optional <prefix>_approver DSN for live draft inspection")
