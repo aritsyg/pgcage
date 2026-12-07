@@ -12,8 +12,10 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-keywords = ["postgresql", "ai-agents", "authorization", "row-level-security", "mcp"]
+keywords = ["postgresql", "ai-agents", "authorization", "row-level-security", "mcp", "security", "database"]
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
     "Intended Audience :: Developers",
     "Intended Audience :: System Administrators",
     "Operating System :: POSIX",
@@ -50,6 +52,7 @@ pgcage = "pgcage.cli:main"
 [project.urls]
 Homepage = "https://github.com/aritsyg/pgcage"
 Repository = "https://github.com/aritsyg/pgcage"
+Documentation = "https://github.com/aritsyg/pgcage/blob/main/README.md"
 Issues = "https://github.com/aritsyg/pgcage/issues"
 Security = "https://github.com/aritsyg/pgcage/blob/main/SECURITY.md"
 
