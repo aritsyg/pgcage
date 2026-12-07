@@ -1,0 +1,223 @@
+# PyPI Trusted Publishing (OIDC) release workflow for pgcage.
+#
+# Triggered only on version tags (`v*.*.*`). Split into two jobs so build/test code never holds
+# `id-token: write`:
+#   1. build-and-verify  ruff, offline pytest, tag/version consistency check, `uv build`,
+#                        wheel/sdist metadata verification, and a clean venv install smoke test.
+#   2. publish           publishes the verified dist artifacts to PyPI via OIDC Trusted Publishing
+#                        (`pypa/gh-action-pypi-publish@release/v1`) with zero static PyPI secrets.
+name: Release to PyPI
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pgcage-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.9"
+  UV_PYTHON_PREFERENCE: only-system
+  # sha256 of every uv 0.13.9 wheel on PyPI (kept in sync with pgcage-check.yml).
+  UV_WHEEL_SHA256: >-
+    16963d19594e18d746a70c7fce82237bde4f2cac4cfcf0ca2b84796fe9d0c6e9
+    2c45530751517d6c3bbc69a19473f6effe47cce047bede01ffd8af7ea7b36b25
+    3eeeb51a267a2144640fcd8f38d4a2f63439b39bc47445fd84727c3fc462c843
+    5435c5ce14a56431208ca0996416d310f1598e8c2c8ba707688985a16bb82dbe
+    56ec37616c00220032fc7b8c9d0ef51367fd0d70d9cd6ddd841660f949f84fed
+    66c512266d633bef48384a1f53003f41f2a8e7b36fe6e7fbfd3e0fd52d96fa63
+    6a44b2ed8111d2f60d2b92627c5dccda3f7ed7570b18ce115e569cd68c28246b
+    6b0c7b9f47a5d011939d61e324d3fe18a8bc155d8dd53add738709a92f290a7c
+    6d5114bba238adddacb32fb11904f2b3ff4e988f8e9ff0d8d3b5e9822cf836b8
+    7ec1e1dd9b6cb335c301afdf877989df384227313981850755a59561f75e4ab8
+    a2ee66fe8b6608e1482ab1bde5799da04705c1cb40324c7f66054ecf46ae6e40
+    a6e845f387e4ed55bb59342957a9179e24a631fcc7668bda3426ae1cef8ed4b9
+    c16ed11e013557536b3e60065f1b912f6407bd6518e041b961e23ef9e6b4fbf5
+    c5dbdb7c8737cd183a9dce95b39cfd1f3d54ec2a27a1bb58f160293f9ba2c805
+    d7f459fe4fd247d830351c75686d3996ace3c6f3f728eb0e85a30b7ada0cef19
+    db5c8df7145c21ffea9c0f74e38823bac3af60cbadf0e26b8633f08627b17bab
+    ecb6028d79dc96fbeafffe5c8af62a7099487ebc05a701e76714eebcffd06375
+    eeb92051c2123b9730c46b04cc843cfa4bc7d7b0aec56df431a2215ef4cb0273
+
+jobs:
+  build-and-verify:
+    name: lint, offline tests, build, metadata & wheel smoke
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned uv and sync locked dev environment
+        env:
+          UV_PYTHON: "3.12"
+        run: |
+          set -euo pipefail
+          CI_HOME="$(mktemp -d "${RUNNER_TEMP:-/tmp}/pgcage-release.XXXXXX")"
+          python3 -m venv "$CI_HOME/tools"
+          { printf 'uv==%s' "$UV_VERSION"; printf ' --hash=sha256:%s' $UV_WHEEL_SHA256; echo; } > "$CI_HOME/uv-requirements.txt"
+          "$CI_HOME/tools/bin/python" -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r "$CI_HOME/uv-requirements.txt"
+          mkdir "$CI_HOME/bin" && ln -s "$CI_HOME/tools/bin/uv" "$CI_HOME/bin/uv"
+          echo "CI_HOME=$CI_HOME" >> "$GITHUB_ENV"
+          echo "$CI_HOME/bin" >> "$GITHUB_PATH"
+          export PATH="$CI_HOME/bin:$PATH"
+          uv sync --locked
+
+      - name: Verify git tag matches package version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          uv run --locked python - <<'PY'
+          import os
+          import pgcage
+
+          tag = os.environ["RELEASE_TAG"]
+          expected = f"v{pgcage.__version__}"
+          assert tag == expected, f"release tag {tag!r} does not match pgcage.__version__ ({expected!r})"
+          print(f"Verified tag {tag} == pgcage {pgcage.__version__}")
+          PY
+
+      - name: Ruff lint
+        run: |
+          set -euo pipefail
+          uv run --locked ruff check src tests examples/ci
+          uv run --locked ruff check --select F,B \
+            src/pgcage/tokens.py \
+            src/pgcage/error_codes.py \
+            src/pgcage/gha_runner.py \
+            src/pgcage/cloud_smoke.py \
+            src/pgcage/__main__.py \
+            tests/test_v08_custody_ci_packaging.py \
+            tests/test_cloud_smoke.py \
+            examples/ci
+
+      - name: Offline test suite
+        run: |
+          set -euo pipefail
+          uv run --locked pytest -q -m "not needs_pg" \
+            --ignore=tests/test_s3_bijection_and_chaos.py \
+            --ignore=tests/test_v06_failover.py \
+            --ignore=tests/test_v06_verify.py
+
+      - name: Build sdist and wheel, verify metadata, and smoke-test clean wheel install
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          uv build --out-dir "$CI_HOME/dist"
+
+          uv run --locked python - "$CI_HOME/dist" <<'PY'
+          import os
+          import sys
+          import tarfile
+          import zipfile
+          from pathlib import Path
+          import pgcage
+
+          dist = Path(sys.argv[1])
+          tag = os.environ["RELEASE_TAG"]
+          wheels = list(dist.glob("pgcage-*.whl"))
+          sdists = list(dist.glob("pgcage-*.tar.gz"))
+          assert len(wheels) == 1 and len(sdists) == 1, (wheels, sdists)
+          assert wheels[0].name == f"pgcage-{pgcage.__version__}-py3-none-any.whl", wheels[0].name
+          assert sdists[0].name == f"pgcage-{pgcage.__version__}.tar.gz", sdists[0].name
+          assert tag == f"v{pgcage.__version__}"
+
+          with zipfile.ZipFile(wheels[0]) as whl:
+              names = set(whl.namelist())
+              info = f"pgcage-{pgcage.__version__}.dist-info"
+              for req in (
+                  "pgcage/__init__.py",
+                  "pgcage/__main__.py",
+                  "pgcage/py.typed",
+                  "pgcage/cloud_smoke.py",
+                  f"{info}/METADATA",
+                  f"{info}/entry_points.txt",
+                  f"{info}/licenses/LICENSE",
+              ):
+                  assert req in names, f"missing from wheel: {req}"
+              assert not any(n.startswith(("tests/", ".github/", ".forgejo/")) or "__pycache__" in n for n in names)
+              metadata = whl.read(f"{info}/METADATA").decode("utf-8")
+              assert f"\nVersion: {pgcage.__version__}\n" in metadata
+              assert "\nLicense-Expression: Apache-2.0\n" in metadata
+              assert "\nLicense-File: LICENSE\n" in metadata
+              assert "\nRequires-Python: >=3.11\n" in metadata
+              req_dists = [
+                  ln.split(": ", 1)[1].strip()
+                  for ln in metadata.splitlines()
+                  if ln.startswith("Requires-Dist: ") and "; extra ==" not in ln
+              ]
+              assert sorted(req_dists) == ["psycopg[binary]>=3.2.0", "rich>=13.7.0"], req_dists
+
+          with tarfile.open(sdists[0]) as sdist:
+              members = sdist.getnames()
+              top = {m.split("/")[1] for m in members if m.count("/") >= 1}
+              assert {"src", "pyproject.toml", "README.md", "LICENSE"} <= top
+              assert ".github" not in top and ".forgejo" not in top
+              assert not any("__pycache__" in m for m in members)
+          print(f"Verified wheel & sdist metadata for pgcage {pgcage.__version__}")
+          PY
+
+          python3 -m venv "$CI_HOME/wheel-venv"
+          "$CI_HOME/wheel-venv/bin/python" -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r action-requirements.txt
+          "$CI_HOME/wheel-venv/bin/python" -m pip install --quiet --disable-pip-version-check --no-deps "$CI_HOME"/dist/pgcage-*.whl
+          "$CI_HOME/wheel-venv/bin/python" -m pip check
+          cd "$CI_HOME"
+          wheel-venv/bin/python -I -m pgcage --version
+          wheel-venv/bin/pgcage --version
+          wheel-venv/bin/pgcage cloud-smoke --help >/dev/null
+          wheel-venv/bin/python -I - <<'PY'
+          import importlib.metadata, importlib.resources
+          import pgcage
+          from pgcage.compiler import compile_spec
+          from pgcage.spec import PRESET_NAMES, load_preset
+
+          assert importlib.metadata.version("pgcage") == pgcage.__version__
+          assert importlib.resources.files("pgcage").joinpath("py.typed").is_file()
+          for name in PRESET_NAMES:
+              print(name, compile_spec(load_preset(name)).compiled_sha256[:16])
+          PY
+
+      - name: Upload verified release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-dist
+          path: ${{ env.CI_HOME }}/dist/
+          if-no-files-found: error
+          retention-days: 5
+
+  publish:
+    name: Publish to PyPI (OIDC Trusted Publishing)
+    needs: build-and-verify
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/pgcage
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Download verified release artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-dist
+          path: dist
+
+      - name: Publish to PyPI via OIDC Trusted Publisher
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/

@@ -410,7 +410,7 @@ def _discover_candidate_tables(
            AND NOT con.condeferrable
            AND con.convalidated
            AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pgcage', 'pgcage_api', 'agent_api')
-           AND n.nspname NOT LIKE 'pg_%%'
+           AND pg_catalog.left(n.nspname, 3) <> 'pg_'
          ORDER BY n.nspname, c.relname
         """
     ).fetchall()

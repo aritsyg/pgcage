@@ -16,6 +16,7 @@ Core & CI:
   pgcage audit             read-only posture audit of ANY Postgres database (A1-A4)
   pgcage ci                portable CI runner (Forgejo/CodeFloe, GitHub Actions, Woodpecker)
   pgcage doctor            local PostgreSQL discovery, installer posture and managed-cloud checks
+  pgcage cloud-smoke       end-to-end managed-cloud compatibility verifier in a disposable schema
   pgcage verify            commit-order WAL oracle (+ delegation-tree oracle) and mutant self-test
 
 Operator & Runtime:
@@ -76,6 +77,7 @@ from rich.markup import escape as _markup_escape
 
 from . import __version__
 from .audit import SAMPLE, AuditReport, run_audit
+from .cloud_smoke import render_cloud_smoke_markdown, run_cloud_smoke
 from .error_codes import CONTROL_CHARS_RE, sanitize_text_line
 from .gha_runner import (_check_ci_destination, _markdown_safe, _same_existing_file, run_ci,
                          sanitize_psycopg_error, write_report_file)
@@ -1728,6 +1730,28 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     if failed:
         return 1
     return 0 if (res.bin_dir or installer_check is not None) else 1
+
+
+def cmd_cloud_smoke(args: argparse.Namespace) -> int:
+    dsn = _resolve_dsn(args.dsn, ("PGCAGE_ADMIN_DSN", "PGCAGE_DSN"), libpq_fallback=True)
+    _check_output_collisions([("--json-out", args.json_out), ("--markdown-out", args.markdown_out)])
+    report = run_cloud_smoke(
+        dsn,
+        prefix=args.prefix,
+        keep_on_fail=bool(args.keep_on_fail),
+    )
+    as_json = _json_text(report)
+    md = str(report.get("markdown") or render_cloud_smoke_markdown(report))
+    taken: set[tuple[int, int]] = set()
+    if args.json_out:
+        _write_out(args.json_out, as_json, "--json-out", taken)
+    if args.markdown_out:
+        _write_out(args.markdown_out, _markdown_safe(md), "--markdown-out", taken)
+    if args.json:
+        sys.stdout.write(as_json)
+    else:
+        sys.stdout.write(md)
+    return 0 if report.get("ok") else 1
 
 
 # -- Operator CLI commands (DD-06 / DD-09 / DD-14 + spec-engine lanes) ------------------
@@ -3693,6 +3717,25 @@ def main(argv: list[str] | None = None) -> None:
                                   "prefer the environment: a DSN on the command line is visible in ps and shell history)")
     sp.add_argument("--json", action="store_true", help="output machine-readable JSON")
     sp.set_defaults(func=cmd_doctor)
+
+    sp = sub.add_parser(
+        "cloud-smoke",
+        help="run end-to-end Stage 1->2->3 managed-cloud compatibility smoke test in a disposable schema",
+    )
+    sp.add_argument(
+        "--dsn",
+        help="admin/CREATEROLE PostgreSQL DSN (default: PGCAGE_ADMIN_DSN, PGCAGE_DSN, or libpq PG* env vars)",
+    )
+    sp.add_argument("--prefix", help="disposable cage role prefix (default: auto-generated smk<hex>)")
+    sp.add_argument("--json", action="store_true", help=json_help)
+    sp.add_argument(
+        "--keep-on-fail",
+        action="store_true",
+        help="preserve disposable smoke schema and cage roles if a check fails (for debugging)",
+    )
+    sp.add_argument("--json-out", metavar="FILE", help="write structured JSON report to FILE")
+    sp.add_argument("--markdown-out", metavar="FILE", help="write paste-ready Markdown compatibility report to FILE")
+    sp.set_defaults(func=cmd_cloud_smoke)
 
     # Operator CLI subcommands
     for cmd_name, pause_flag, help_text in (
