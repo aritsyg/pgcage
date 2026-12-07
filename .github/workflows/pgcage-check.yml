@@ -381,24 +381,24 @@ jobs:
               assert ref["refused"] and ref["sqlstate"] == "25P99", ref
 
           # Propose -> approve -> apply -> undo
-          client = PhantomClient(dsn("ph_pg16", comp.roles.exec, pw.exec), agent_tok)
-          approver = PhantomApprover(dsn("ph_pg16", comp.roles.approver, pw.approver), appr_tok)
+          client = PhantomClient(dsn("ph_pg16", comp.roles.exec, pw.exec))
+          approver = PhantomApprover(dsn("ph_pg16", comp.roles.approver, pw.approver))
           worker = PhantomWorker(dsn("ph_pg16", comp.roles.worker, pw.worker))
 
-          prop = client.propose(prev["envelope"], operation_id="ci-pg16-apply-1")
-          draft = approver.inspect_draft(prop["draft_uid"])
-          approver.decide(prop["action_uid"], "approve", expected_display_digest=draft["display_digest"], note="ok")
+          prop = client.propose(agent_tok, prev["envelope"], operation_id="ci-pg16-apply-1")
+          draft = approver.draft(appr_tok, prop["draft_uid"])
+          approver.decide(appr_tok, prop["action_uid"], "APPROVED", expected_display_digest=draft["display_digest"], reason="ok")
           done = worker.run_once()
-          assert done and done["status"] == "APPLIED", done
+          assert done and done["ok"] and done["status"] == "EXECUTED", done
 
           with psycopg.connect(db_dsn, autocommit=True) as c:
               assert c.execute("SELECT status FROM app.orders WHERE id = 1").fetchone()[0] == "shipped"
 
-          undo_prop = client.propose_undo(prop["action_uid"], reason="ci undo", operation_id="ci-pg16-undo-1")
-          u_draft = approver.inspect_draft(undo_prop["draft_uid"])
-          approver.decide(undo_prop["action_uid"], "approve", expected_display_digest=u_draft["display_digest"], note="ok")
+          undo_prop = client.propose_undo(agent_tok, prop["action_uid"], operation_id="ci-pg16-undo-1")
+          u_draft = approver.draft(appr_tok, undo_prop["draft_uid"])
+          approver.decide(appr_tok, undo_prop["action_uid"], "APPROVED", expected_display_digest=u_draft["display_digest"], reason="ok")
           u_done = worker.run_once()
-          assert u_done and u_done["status"] == "APPLIED", u_done
+          assert u_done and u_done["ok"] and u_done["status"] == "EXECUTED", u_done
 
           with psycopg.connect(db_dsn, autocommit=True) as c:
               assert c.execute("SELECT status FROM app.orders WHERE id = 1").fetchone()[0] == "open"
