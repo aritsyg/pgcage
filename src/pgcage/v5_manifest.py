@@ -4692,6 +4692,7 @@ def _check_cage_role_foreign_privileges(ctx: _CheckCtx) -> None:
                 and cr == roles.phantom_fn
                 and label in (
                     "routine pg_logical_emit_message(boolean,text,text,boolean)",
+                    "routine pg_logical_emit_message(boolean,text,text)",
                     "routine pg_try_advisory_lock_shared(integer,integer)",
                     "routine pg_advisory_unlock_shared(integer,integer)",
                 )
@@ -5619,7 +5620,11 @@ def _v7_check_phantom(ctx: _CheckCtx) -> None:
         )
     # Verify phantom_fn can emit refusal WAL receipts AND run shared advisory-lock dedup (Sol P1-02 + Sol P1-6 + Neon P2-3)
     req_self_hosted_s4 = ph.topology == "self_hosted"
-    emit_sig = "pg_catalog.pg_logical_emit_message(boolean,text,text,boolean)"
+    emit_sig = (
+        "pg_catalog.pg_logical_emit_message(boolean,text,text,boolean)"
+        if ctx.server_version_num >= 170000
+        else "pg_catalog.pg_logical_emit_message(boolean,text,text)"
+    )
     if conn.execute("SELECT pg_catalog.to_regprocedure(%s) IS NOT NULL", (emit_sig,)).fetchone()[0]:
         fn_can_emit = bool(conn.execute(
             "SELECT pg_catalog.has_function_privilege(%s, %s::pg_catalog.regprocedure, 'EXECUTE')",
@@ -5631,6 +5636,12 @@ def _v7_check_phantom(ctx: _CheckCtx) -> None:
     else:
         msg = f"required WAL receipt function {emit_sig} is absent on server"
         (ctx.fail if (req_self_hosted_s4 or se.logical_messages == "fail") else ctx.warn)("PHANTOM_WAL_RECEIPT_UNAVAILABLE", msg)
+    if ctx.server_version_num < 170000:
+        ctx.warn(
+            "PHANTOM_PG16_COMPAT_NUANCES",
+            "PostgreSQL < 17 lacks pg_logical_emit_message(..., flush => true) synchronous WAL flush and "
+            "transaction_timeout; refusal receipts emit via the 3-arg overload and flush on next WAL write",
+        )
     for dedup_sig in (
         "pg_catalog.pg_try_advisory_lock_shared(integer,integer)",
         "pg_catalog.pg_advisory_unlock_shared(integer,integer)",

@@ -184,6 +184,61 @@ PHANTOM_INVARIANT_KEYS: tuple[str, ...] = (
 )
 
 
+@dataclass(frozen=True)
+class PhantomPgCompat:
+    """PostgreSQL major-version capability profile for `[phantom]` SQL compilation.
+
+    - `pg_major=None` (default): runtime-adaptive PostgreSQL 16+ SQL (dynamically probes PG 16 vs
+      PG 17+ features at execution time so one compiled bundle & lockfile works across PG 16, 17, 18).
+    - `pg_major=15`: explicit PostgreSQL 15 compatibility target (3-arg `pg_logical_emit_message`,
+      no `MAINTAIN`, no `transaction_timeout`, no `createrole_self_grant`, PG 15 `WITH ADMIN OPTION`
+      grants — note PG 15 lacks PG 16 `INHERIT FALSE, SET FALSE` role-membership isolation).
+    - `pg_major=16`: explicit PostgreSQL 16 target (full split-custody roles + 3-arg WAL emit, no
+      `MAINTAIN` or `transaction_timeout`).
+    - `pg_major>=17`: explicit PostgreSQL 17/18 target (4-arg `pg_logical_emit_message(..., flush => true)`,
+      `MAINTAIN`, `transaction_timeout`, plus PG 18 `conenforced` NULL-safe checks).
+    """
+
+    pg_major: int | None
+    min_server_version_num: int
+    has_role_membership_options: bool
+    has_maintain_priv: bool | None
+    has_transaction_timeout: bool | None
+    has_emit_message_flush: bool | None
+    has_merge_returning: bool
+    has_not_enforced_fk: bool
+
+
+def phantom_pg_compat(pg_major: int | None = None) -> PhantomPgCompat:
+    """Resolve and validate a `PhantomPgCompat` capability profile for `pg_major` (None or >= 15)."""
+    if pg_major is None:
+        return PhantomPgCompat(
+            pg_major=None,
+            min_server_version_num=160000,
+            has_role_membership_options=True,
+            has_maintain_priv=None,
+            has_transaction_timeout=None,
+            has_emit_message_flush=None,
+            has_merge_returning=True,
+            has_not_enforced_fk=True,
+        )
+    if isinstance(pg_major, bool) or not isinstance(pg_major, int) or pg_major < 15:
+        raise SpecError(
+            f"pg_major must be None or an integer >= 15 (got {pg_major!r}); "
+            "PostgreSQL 15+ is required for [phantom] primitives (16+ for full split-custody roles)"
+        )
+    return PhantomPgCompat(
+        pg_major=pg_major,
+        min_server_version_num=pg_major * 10000,
+        has_role_membership_options=pg_major >= 16,
+        has_maintain_priv=pg_major >= 17,
+        has_transaction_timeout=pg_major >= 17,
+        has_emit_message_flush=pg_major >= 17,
+        has_merge_returning=pg_major >= 17,
+        has_not_enforced_fk=pg_major >= 18,
+    )
+
+
 def _q(name: str) -> str:
     return sql.Identifier(name).as_string(None)
 
@@ -1364,8 +1419,9 @@ def introspect_phantom_tables(
     spec: CageSpec,
     *,
     allow_existing_managed: bool = False,
+    allow_pg15: bool = False,
 ) -> PhantomCatalog:
-    """Introspect and strictly validate all `[phantom.tables.*]` against a live PostgreSQL 17+ database."""
+    """Introspect and strictly validate all `[phantom.tables.*]` against a live PostgreSQL 16+ (or 15 with `allow_pg15=True`) database."""
     if not spec.phantom_enabled or spec.phantom is None:
         raise SpecError("introspect_phantom_tables called on a spec without [phantom].enabled = true")
     # Sol P1-2: pin ALL formatting GUCs identically to v5_manifest so deparsed defaults/checks/policies/bounds
@@ -1378,7 +1434,7 @@ def introspect_phantom_tables(
         conn.execute("SELECT pg_catalog.set_config(%s, %s, %s)", (gname, gval, is_local))
     try:
         return _introspect_phantom_tables_inner(
-            conn, spec, allow_existing_managed=allow_existing_managed
+            conn, spec, allow_existing_managed=allow_existing_managed, allow_pg15=allow_pg15
         )
     finally:
         for gname, prev_val in reversed(prev_gucs):
@@ -1393,15 +1449,22 @@ def _introspect_phantom_tables_inner(
     spec: CageSpec,
     *,
     allow_existing_managed: bool = False,
+    allow_pg15: bool = False,
 ) -> PhantomCatalog:
     assert spec.phantom is not None
     ph = spec.phantom
     roles = V5RoleRegistry.from_spec(spec)
     ver_num = int(conn.execute("SELECT pg_catalog.current_setting('server_version_num')::pg_catalog.int4").fetchone()[0])
-    if ver_num < 170000:
+    min_ver = 150000 if allow_pg15 else 160000
+    if ver_num < min_ver:
+        if ver_num >= 150000:
+            raise SpecError(
+                f"[phantom] full split-custody requires PostgreSQL 16+ (server_version_num={ver_num}); "
+                "pass allow_pg15=True / pg_major=15 for PostgreSQL 15 compatibility compilation"
+            )
         raise SpecError(
-            f"[phantom] requires PostgreSQL 17+ (server_version_num={ver_num}); "
-            "PG 17+ queue-time deferrable constraint role semantics are required to prevent owner-code escalation"
+            f"[phantom] requires PostgreSQL 16+ (or 15+ with allow_pg15=True); "
+            f"found server_version_num={ver_num}"
         )
     raw_meta: dict[str, dict[str, Any]] = {}
     relid_to_tkey: dict[int, str] = {}
@@ -2936,9 +2999,11 @@ def render_phantom_roles_sql(
     *,
     installer_role: str | None = None,
     passwords: dict[str, str] | None = None,
+    pg_major: int | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
     """Emit CREATE ROLE / ALTER ROLE lines for phantom login roles (definers are already in roles.definers)."""
     assert spec.phantom is not None
+    compat = phantom_pg_compat(pg_major)
     ph = spec.phantom
     lines: list[str] = []
     contract_roles: dict[str, Any] = {}
@@ -2959,16 +3024,24 @@ def render_phantom_roles_sql(
         }
         for k, v in settings.items():
             lines.append(f"ALTER ROLE {_q(rname)} SET {k} = {_lit(v)};")
-        # PG 17+ transaction_timeout guard (same dynamic version probe as exec_transaction_timeout_sql)
+        # PG 17+ transaction_timeout guard (omitted on explicit PG 15/16 targets; runtime-probed when pg_major is None)
         txto_stmt = f"ALTER ROLE {_q(rname)} SET transaction_timeout = {_lit(f'{sess.transaction_timeout_ms}ms')}"
-        lines.extend([
-            f"DO $ph_txto_{lkey}$",
-            "BEGIN",
-            "  IF pg_catalog.current_setting('server_version_num')::pg_catalog.int4 >= 170000 THEN",
-            f"    EXECUTE {_lit(txto_stmt)};",
-            "  END IF;",
-            f"END $ph_txto_{lkey}$;",
-        ])
+        if compat.has_transaction_timeout is True:
+            lines.append(f"{txto_stmt};")
+        elif compat.has_transaction_timeout is None:
+            lines.extend([
+                f"DO $ph_txto_{lkey}$",
+                "BEGIN",
+                "  IF pg_catalog.current_setting('server_version_num')::pg_catalog.int4 >= 170000 THEN",
+                f"    EXECUTE {_lit(txto_stmt)};",
+                "  END IF;",
+                f"END $ph_txto_{lkey}$;",
+            ])
+        else:
+            lines.append(
+                f"-- PostgreSQL {compat.pg_major} has no transaction_timeout GUC; bounded by statement_timeout, "
+                "idle_in_transaction_session_timeout, and optional phantom reaper."
+            )
         contract_roles[rname] = {
             "login": True,
             "phantom_login": True,
@@ -2984,9 +3057,12 @@ def render_phantom_owner_grants_sql(
     spec: CageSpec,
     roles: V5RoleRegistry,
     pcat: PhantomCatalog,
+    *,
+    pg_major: int | None = None,
 ) -> dict[str, str]:
     """Emit per-table-owner grants, RLS policies (AS PERMISSIVE + AS RESTRICTIVE), and ENABLE ALWAYS triggers."""
     assert spec.phantom is not None
+    compat = phantom_pg_compat(pg_major)
     ph = spec.phantom
     by_owner: dict[str, list[PhantomTableCatalog]] = {}
     for tkey in sorted(pcat.tables.keys()):
@@ -3127,6 +3203,16 @@ def render_phantom_owner_grants_sql(
             all_ph_logins_arr_sql = (
                 "ARRAY[" + ", ".join(_lit(r) for r in roles.phantom_login_roles) + "]::pg_catalog.name[]"
             )
+            if compat.has_maintain_priv is True:
+                leaf_privs_expr = "'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN'"
+            elif compat.has_maintain_priv is False:
+                leaf_privs_expr = "'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'"
+            else:
+                leaf_privs_expr = (
+                    "CASE WHEN pg_catalog.current_setting('server_version_num')::pg_catalog.int4 >= 170000 "
+                    "THEN 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN' "
+                    "ELSE 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER' END"
+                )
             lines.extend([
                 f"DO $ph_leaf_acl_{tc.key}$",
                 "DECLARE v_root oid; v_d oid; v_pl name;",
@@ -3143,7 +3229,7 @@ def render_phantom_owner_grants_sql(
                 "    SELECT DISTINCT oid FROM pt",
                 "  LOOP",
                 f"    FOREACH v_pl IN ARRAY {all_ph_logins_arr_sql} LOOP",
-                "      IF pg_catalog.has_table_privilege(v_pl, v_d, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')",
+                f"      IF pg_catalog.has_table_privilege(v_pl, v_d, {leaf_privs_expr})",
                 "         OR pg_catalog.has_any_column_privilege(v_pl, v_d, 'SELECT,INSERT,UPDATE,REFERENCES') THEN",
                 "        RAISE EXCEPTION 'PHANTOM_LEAF_PRIVILEGE_LEAK' USING ERRCODE = '42501';",
                 "      END IF;",
@@ -3265,10 +3351,16 @@ PHANTOM_S4_REVOKED_PROCS: tuple[str, ...] = (
 )
 
 
-def render_phantom_s4_hardening_sql(spec: CageSpec, roles: V5RoleRegistry) -> str:
+def render_phantom_s4_hardening_sql(
+    spec: CageSpec,
+    roles: V5RoleRegistry,
+    *,
+    pg_major: int | None = None,
+) -> str:
     """Render superuser S4 catalog hardening script for `topology = 'self_hosted'` (Stage 1C Addendum #7)."""
     if not spec.phantom_enabled or spec.phantom is None:
         return ""
+    compat = phantom_pg_compat(pg_major)
     lines = [
         f"-- pgcage UNCOMMITTABLE S4 Superuser Hardening Script (role_prefix={spec.role_prefix!r})",
         "-- Run once as a cluster superuser on self-hosted PostgreSQL.",
@@ -3300,10 +3392,29 @@ def render_phantom_s4_hardening_sql(spec: CageSpec, roles: V5RoleRegistry) -> st
         "  IF pg_catalog.to_regprocedure('pg_catalog.pg_sleep(double precision)') IS NOT NULL THEN",
         f"    GRANT EXECUTE ON FUNCTION pg_catalog.pg_sleep(double precision) TO {_q(roles.owner)};",
         "  END IF;",
-        # Grant pg_logical_emit_message + shared session advisory lock dedup ONLY to phantom_fn (zero cross-session contention!)
-        "  IF pg_catalog.to_regprocedure('pg_catalog.pg_logical_emit_message(boolean,text,text,boolean)') IS NOT NULL THEN",
-        f"    GRANT EXECUTE ON FUNCTION pg_catalog.pg_logical_emit_message(boolean,text,text,boolean) TO {_q(roles.phantom_fn)};",
-        "  END IF;",
+    ])
+    # Grant pg_logical_emit_message (4-arg PG 17+ flush overload, else 3-arg PG 15/16 overload) ONLY to phantom_fn!
+    if compat.has_emit_message_flush is True:
+        lines.extend([
+            "  IF pg_catalog.to_regprocedure('pg_catalog.pg_logical_emit_message(boolean,text,text,boolean)') IS NOT NULL THEN",
+            f"    GRANT EXECUTE ON FUNCTION pg_catalog.pg_logical_emit_message(boolean,text,text,boolean) TO {_q(roles.phantom_fn)};",
+            "  END IF;",
+        ])
+    elif compat.has_emit_message_flush is False:
+        lines.extend([
+            "  IF pg_catalog.to_regprocedure('pg_catalog.pg_logical_emit_message(boolean,text,text)') IS NOT NULL THEN",
+            f"    GRANT EXECUTE ON FUNCTION pg_catalog.pg_logical_emit_message(boolean,text,text) TO {_q(roles.phantom_fn)};",
+            "  END IF;",
+        ])
+    else:
+        lines.extend([
+            "  IF pg_catalog.to_regprocedure('pg_catalog.pg_logical_emit_message(boolean,text,text,boolean)') IS NOT NULL THEN",
+            f"    GRANT EXECUTE ON FUNCTION pg_catalog.pg_logical_emit_message(boolean,text,text,boolean) TO {_q(roles.phantom_fn)};",
+            "  ELSIF pg_catalog.to_regprocedure('pg_catalog.pg_logical_emit_message(boolean,text,text)') IS NOT NULL THEN",
+            f"    GRANT EXECUTE ON FUNCTION pg_catalog.pg_logical_emit_message(boolean,text,text) TO {_q(roles.phantom_fn)};",
+            "  END IF;",
+        ])
+    lines.extend([
         "  IF pg_catalog.to_regprocedure('pg_catalog.pg_try_advisory_lock_shared(integer,integer)') IS NOT NULL THEN",
         f"    GRANT EXECUTE ON FUNCTION pg_catalog.pg_try_advisory_lock_shared(integer,integer) TO {_q(roles.phantom_fn)};",
         "  END IF;",
@@ -3313,9 +3424,18 @@ def render_phantom_s4_hardening_sql(spec: CageSpec, roles: V5RoleRegistry) -> st
     ])
     if roles.phantom_reaper:
         rr = _q(roles.phantom_reaper_role)
+        if compat.has_role_membership_options:
+            lines.extend([
+                f"  GRANT pg_signal_backend TO {rr} WITH INHERIT TRUE, SET FALSE, ADMIN FALSE;",
+                f"  GRANT pg_read_all_stats TO {rr} WITH INHERIT TRUE, SET FALSE, ADMIN FALSE;",
+            ])
+        else:
+            lines.extend([
+                "  -- PostgreSQL 15 lacks WITH INHERIT/SET/ADMIN role-membership options; plain membership granted.",
+                f"  GRANT pg_signal_backend TO {rr};",
+                f"  GRANT pg_read_all_stats TO {rr};",
+            ])
         lines.extend([
-            f"  GRANT pg_signal_backend TO {rr} WITH INHERIT TRUE, SET FALSE, ADMIN FALSE;",
-            f"  GRANT pg_read_all_stats TO {rr} WITH INHERIT TRUE, SET FALSE, ADMIN FALSE;",
             f"  GRANT EXECUTE ON FUNCTION pg_catalog.pg_terminate_backend(integer,bigint) TO {rr};",
             f"  GRANT EXECUTE ON FUNCTION pg_catalog.pg_cancel_backend(integer) TO {rr};",
         ])
@@ -3423,6 +3543,10 @@ def render_phantom_uninstall_cleanup_sql(spec: CageSpec, roles: V5RoleRegistry) 
         f"  IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = {_lit(roles.phantom_fn)}) THEN",
         "    IF pg_catalog.to_regprocedure('pg_catalog.pg_logical_emit_message(boolean,text,text,boolean)') IS NOT NULL THEN",
         f"      BEGIN REVOKE EXECUTE ON FUNCTION pg_catalog.pg_logical_emit_message(boolean,text,text,boolean) FROM {_q(roles.phantom_fn)}; "
+        "EXCEPTION WHEN insufficient_privilege THEN NULL; END;",
+        "    END IF;",
+        "    IF pg_catalog.to_regprocedure('pg_catalog.pg_logical_emit_message(boolean,text,text)') IS NOT NULL THEN",
+        f"      BEGIN REVOKE EXECUTE ON FUNCTION pg_catalog.pg_logical_emit_message(boolean,text,text) FROM {_q(roles.phantom_fn)}; "
         "EXCEPTION WHEN insufficient_privilege THEN NULL; END;",
         "    END IF;",
         "    IF pg_catalog.to_regprocedure('pg_catalog.pg_try_advisory_lock_shared(integer,integer)') IS NOT NULL THEN",
@@ -3737,6 +3861,7 @@ def render_phantom_routines(
     coord_preamble_sql: str,
     action_grants_revoked_sql: str,
     meta_out: dict[str, dict[str, Any]],
+    pg_major: int | None = None,
 ) -> tuple[dict[str, list[str]], dict[str, str]]:
     """Render all phantom SQL routines grouped by owner role, returning `(stmts_by_role, digests)`.
 
@@ -3751,6 +3876,7 @@ def render_phantom_routines(
       - `reaper`: `phantom_reap_v1` (when `roles.phantom_reaper` is True)
     """
     assert spec.phantom is not None
+    compat = phantom_pg_compat(pg_major)
     ph = spec.phantom
     stmts: dict[str, list[str]] = {"owner": [], "phantom_fn": [], "applier_fn": [], "reaper": []}
     digests: dict[str, str] = {}
@@ -4252,20 +4378,22 @@ def render_phantom_routines(
             RETURN;
           END IF;
 
-          SELECT r.oid INTO v_sess_oid FROM pg_catalog.pg_roles r WHERE r.rolname = v_sess_name;
-          SELECT pl.role_oid, pl.rolname, pl.actor, pl.on_behalf_of, pl.tenants, pl.tables INTO v_rec
-            FROM pgcage.phantom_logins pl WHERE pl.role_oid = v_sess_oid;
-          IF FOUND THEN
-            mode := 'D'; login_oid := v_rec.role_oid; login_name := v_rec.rolname;
-            actor := v_rec.actor; on_behalf_of := v_rec.on_behalf_of; tenants := v_rec.tenants; tables := v_rec.tables;
-            RETURN NEXT;
-            RETURN;
+          v_sess_oid := pg_catalog.to_regrole(pg_catalog.quote_ident(v_sess_name::pg_catalog.text))::pg_catalog.oid;
+          IF v_sess_oid IS NOT NULL THEN
+            SELECT pl.role_oid, pl.rolname, pl.actor, pl.on_behalf_of, pl.tenants, pl.tables INTO v_rec
+              FROM pgcage.phantom_logins pl WHERE pl.role_oid = v_sess_oid;
+            IF FOUND THEN
+              mode := 'D'; login_oid := v_rec.role_oid; login_name := v_rec.rolname;
+              actor := v_rec.actor; on_behalf_of := v_rec.on_behalf_of; tenants := v_rec.tenants; tables := v_rec.tables;
+              RETURN NEXT;
+              RETURN;
+            END IF;
           END IF;
 
           -- Stage 1C Addendum #4: also catch SET LOCAL ROLE <phantom> (PostgREST/pooler pattern)!
           v_set_role := pg_catalog.current_setting('role');
           IF v_set_role IS NOT NULL AND v_set_role <> 'none' THEN
-            SELECT r.oid INTO v_set_oid FROM pg_catalog.pg_roles r WHERE r.rolname = v_set_role::pg_catalog.name;
+            v_set_oid := pg_catalog.to_regrole(pg_catalog.quote_ident(v_set_role))::pg_catalog.oid;
             IF v_set_oid IS NOT NULL THEN
               SELECT pl.role_oid, pl.rolname, pl.actor, pl.on_behalf_of, pl.tenants, pl.tables INTO v_rec
                 FROM pgcage.phantom_logins pl WHERE pl.role_oid = v_set_oid;
@@ -4291,7 +4419,7 @@ def render_phantom_routines(
         END
         """,
         owner=roles.phantom_fn, tag="ph_mode", grantees=[],
-        volatility="STABLE", secdef=True, lock_timeout=None,
+        volatility="STABLE", secdef=True, lock_timeout=None, canonical_gucs=False,
     )
 
     # pgcage_api.phantom_tenant() — used in RLS policies (ZERO xid burn on read-only SELECT for single-tenant!)
@@ -4392,11 +4520,40 @@ def render_phantom_routines(
     )
 
     # Unconditional 25P99 refusal constraint trigger (exact once-per-top-level-XID dedup across savepoints AND pipelined simple-query xids!)
+    if compat.has_emit_message_flush is True:
+        emit_wal_sql = """              PERFORM pg_catalog.pg_logical_emit_message(
+                false,
+                'pgcage.refused',
+                pg_catalog.jsonb_build_object('payload', v_payload, 'mac', v_mac)::pg_catalog.text,
+                true
+              );"""
+    elif compat.has_emit_message_flush is False:
+        emit_wal_sql = """              PERFORM pg_catalog.pg_logical_emit_message(
+                false,
+                'pgcage.refused',
+                pg_catalog.jsonb_build_object('payload', v_payload, 'mac', v_mac)::pg_catalog.text
+              );"""
+    else:
+        emit_wal_sql = """              IF pg_catalog.current_setting('server_version_num')::pg_catalog.int4 >= 170000 THEN
+                PERFORM pg_catalog.pg_logical_emit_message(
+                  false,
+                  'pgcage.refused',
+                  pg_catalog.jsonb_build_object('payload', v_payload, 'mac', v_mac)::pg_catalog.text,
+                  true
+                );
+              ELSE
+                PERFORM pg_catalog.pg_logical_emit_message(
+                  false,
+                  'pgcage.refused',
+                  pg_catalog.jsonb_build_object('payload', v_payload, 'mac', v_mac)::pg_catalog.text
+                );
+              END IF;"""
+
     add(
         "phantom_fn",
         "pgcage._ph_gate_refuse()",
         "pgcage._ph_gate_refuse() RETURNS trigger",
-        """
+        f"""
         DECLARE
           v_g pgcage.phantom_tx_gate;
           v_k record;
@@ -4539,12 +4696,7 @@ def render_phantom_routines(
                 v_k.wal_ipad, v_k.wal_opad,
                 pg_catalog.convert_to(v_payload, 'UTF8'::pg_catalog.name)
               );
-              PERFORM pg_catalog.pg_logical_emit_message(
-                false,
-                'pgcage.refused',
-                pg_catalog.jsonb_build_object('payload', v_payload, 'mac', v_mac)::pg_catalog.text,
-                true
-              );
+{emit_wal_sql}
               -- Neon P2-5: stamp non-transactional sequence marker ONLY AFTER emit succeeds!
               PERFORM pg_catalog.setval('pgcage.phantom_refuse_seq'::pg_catalog.regclass, v_xid_key, true);
               v_detail := 'xid=' || v_g.xid::pg_catalog.text || ' rows=' || v_g.rows::pg_catalog.text;
@@ -4625,6 +4777,40 @@ def render_phantom_routines(
             LEFT JOIN pgcage.phantom_tx_gate g ON g.xid = v_xid;
         """
 
+        # Normal-traffic (mode = 'N') inline fast-path (zero DECLARE initializers, zero Aggregate node):
+        # avoids nested SECURITY DEFINER _ph_mode() call, SRF tuplestore allocation, pg_roles view scan,
+        # and phantom_tables lookup on non-phantom app writes, while still failing closed on empty
+        # phantom_logins, OID-keyed renamed logins, dropped/recreated phantom login names,
+        # SET LOCAL ROLE <phantom>, and active mirror apply (phantom_apply_ctx).
+        fast_exit_pre = """
+              IF EXISTS (SELECT 1 FROM pgcage.phantom_logins)
+                 AND NOT EXISTS (
+                   SELECT 1 FROM pgcage.phantom_logins pl
+                    WHERE pl.role_oid = pg_catalog.to_regrole(pg_catalog.quote_ident(session_user::pg_catalog.text))::pg_catalog.oid
+                       OR pl.rolname = session_user::pg_catalog.name
+                       OR (pg_catalog.current_setting('role') <> 'none'
+                           AND (pl.role_oid = pg_catalog.to_regrole(pg_catalog.quote_ident(pg_catalog.current_setting('role')))::pg_catalog.oid
+                                OR pl.rolname = pg_catalog.current_setting('role')::pg_catalog.name))
+                 ) THEN
+                RETURN NULL;
+              END IF;"""
+        fast_exit_cap = """
+              IF EXISTS (SELECT 1 FROM pgcage.phantom_logins)
+                 AND NOT EXISTS (
+                   SELECT 1 FROM pgcage.phantom_logins pl
+                    WHERE pl.role_oid = pg_catalog.to_regrole(pg_catalog.quote_ident(session_user::pg_catalog.text))::pg_catalog.oid
+                       OR pl.rolname = session_user::pg_catalog.name
+                       OR (pg_catalog.current_setting('role') <> 'none'
+                           AND (pl.role_oid = pg_catalog.to_regrole(pg_catalog.quote_ident(pg_catalog.current_setting('role')))::pg_catalog.oid
+                                OR pl.rolname = pg_catalog.current_setting('role')::pg_catalog.name))
+                 )
+                 AND NOT EXISTS (
+                   SELECT 1 FROM pgcage.phantom_apply_ctx ctx
+                    WHERE ctx.xid = pg_catalog.pg_current_xact_id_if_assigned()
+                 ) THEN
+                RETURN NULL;
+              END IF;"""
+
         # BEFORE STATEMENT pre-check trigger (halts savepoint-loop oversized statements 2..N at 0 heap tuples / 0 WAL!)
         add(
             "phantom_fn",
@@ -4634,6 +4820,7 @@ def render_phantom_routines(
             DECLARE
               v_m record;
             BEGIN
+              {fast_exit_pre}
               {relid_guard}
               SELECT * INTO v_m FROM pgcage._ph_mode();
               IF v_m.mode = 'D' THEN
@@ -4643,7 +4830,7 @@ def render_phantom_routines(
             END
             """,
             owner=roles.phantom_fn, tag=f"ph_pre_{tkey}", grantees=[tc.owner],
-            volatility="VOLATILE", secdef=True, lock_timeout=None,
+            volatility="VOLATILE", secdef=True, lock_timeout=None, canonical_gucs=False,
         )
 
         # AFTER INSERT trigger
@@ -4662,6 +4849,7 @@ def render_phantom_routines(
               v_bytes bigint;
               v_maxb integer;
             BEGIN
+              {fast_exit_cap}
               {relid_guard}
               SELECT * INTO v_m FROM pgcage._ph_mode();
               IF v_m.mode = 'N' THEN
@@ -4740,6 +4928,7 @@ def render_phantom_routines(
               v_bytes bigint;
               v_maxb integer;
             BEGIN
+              {fast_exit_cap}
               {relid_guard}
               SELECT * INTO v_m FROM pgcage._ph_mode();
               IF v_m.mode = 'N' THEN
@@ -4818,6 +5007,7 @@ def render_phantom_routines(
               v_bytes bigint;
               v_maxb integer;
             BEGIN
+              {fast_exit_cap}
               {relid_guard}
               SELECT * INTO v_m FROM pgcage._ph_mode();
               IF v_m.mode = 'N' THEN
@@ -4883,6 +5073,7 @@ def render_phantom_routines(
             DECLARE
               v_m record;
             BEGIN
+              {fast_exit_cap}
               {relid_guard}
               SELECT * INTO v_m FROM pgcage._ph_mode();
               IF v_m.mode <> 'N' THEN
@@ -4892,7 +5083,7 @@ def render_phantom_routines(
             END
             """,
             owner=roles.phantom_fn, tag=f"ph_trunc_{tkey}", grantees=[tc.owner],
-            volatility="VOLATILE", secdef=True, lock_timeout=None,
+            volatility="VOLATILE", secdef=True, lock_timeout=None, canonical_gucs=False,
         )
 
     # phantom_begin_v1(text)
