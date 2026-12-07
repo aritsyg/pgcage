@@ -272,6 +272,9 @@ def diff_specs(old: CageSpec, new: CageSpec) -> SpecDiff:
     if old.compat_v04 != new.compat_v04:
         cat = "LOOSENING" if new.compat_v04 else "TIGHTENING"
         changes.append(DiffChange(cat, "cage.compat_v04", f"{old.compat_v04} -> {new.compat_v04}"))
+    if old.failover_policy != new.failover_policy:
+        cat = "LOOSENING" if new.failover_policy == "allow_sync_switchover" else "TIGHTENING"
+        changes.append(DiffChange(cat, "cage.failover_policy", f"{old.failover_policy} -> {new.failover_policy}"))
 
     if old.journal_binding != new.journal_binding:
         if old.journal_binding is not None:
@@ -1501,6 +1504,11 @@ def plan_spec_migration(
         "ALTER COLUMN database_name SET NOT NULL, "
         "ALTER COLUMN timeline_id SET NOT NULL;",
         f"GRANT SELECT (installation_id, cluster_system_id, database_oid, database_name, timeline_id) ON pgcage.install_meta TO {_q(new_roles.ops_fn)};",
+        (
+            f"GRANT UPDATE (timeline_id) ON pgcage.install_meta TO {_q(new_roles.ops_fn)};"
+            if new_spec.failover_policy == "allow_sync_switchover"
+            else f"REVOKE UPDATE ON pgcage.install_meta FROM {_q(new_roles.ops_fn)};"
+        ),
         f"GRANT SELECT (tenant_id) ON pgcage.grants TO {_q(new_roles.ops_fn)};",
         *_render_ledger_acl_ddl(new_roles, "pgcage.coord_lock", "pgcage.claim_cursors"),
         *_render_widened_index_refresh(),

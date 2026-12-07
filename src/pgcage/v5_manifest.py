@@ -2252,9 +2252,14 @@ def _check_ledger_acl_shape(
     *,
     journal_owner: str | None = None,
     phantom: bool = False,
+    allow_sync_switchover: bool = False,
 ) -> None:
     """Verify exact table-level AND column-level ACLs on ALL ledger tables across ALL grantees (Opus T20-T22, Sol B03/S04)."""
-    expected_shapes = roles.ledger_acl_shape(delegation=delegation, phantom=phantom)
+    expected_shapes = roles.ledger_acl_shape(
+        delegation=delegation,
+        phantom=phantom,
+        allow_sync_switchover=allow_sync_switchover,
+    )
     auditor_tables = (V5_AUDITOR_READ_TABLES | V5_PHANTOM_AUDITOR_READ_TABLES) if phantom else V5_AUDITOR_READ_TABLES
 
     for ltbl in v5_ledger_tables(delegation, phantom=phantom):
@@ -2762,12 +2767,18 @@ def _resolve_relation_oids(ctx: _CheckCtx) -> None:
     ctx.journal_oid = ctx.rel_oids.get((ctx.journal.schema, ctx.journal.table)) if ctx.journal is not None else None
 
 
-def standby_timeline_verdict(meta_tli: int | None, live_id: dict[str, Any]) -> tuple[str, str, str] | None:
+def standby_timeline_verdict(
+    meta_tli: int | None,
+    live_id: dict[str, Any],
+    *,
+    allow_sync_switchover: bool = False,
+) -> tuple[str, str, str] | None:
     """`(severity, code, message)` for a hot standby's timeline evidence, or None when it matches `install_meta`.
 
     W5 (Sol B-7): the WAL receiver's timeline is live evidence; the restartpoint and minimum-recovery timelines are
     historical and may still trail a replayed rebind. Only a received mismatch, or a historical timeline AHEAD of
-    install_meta, proves a promotion (FAIL); a lagging one alone is INCOMPLETE.
+    install_meta, proves a promotion (FAIL under `fence_all`, WARN under `allow_sync_switchover` for forward advances);
+    a lagging one alone is INCOMPLETE.
     """
     recv = live_id.get("standby_received_timeline_id")
     hist = [t for t in (live_id.get("standby_checkpoint_timeline_id"), live_id.get("standby_min_recovery_timeline_id"))
@@ -2775,6 +2786,10 @@ def standby_timeline_verdict(meta_tli: int | None, live_id: dict[str, Any]) -> t
     mismatched = ([recv] if recv is not None and recv != meta_tli else []) + [
         t for t in hist if meta_tli is None or t > meta_tli]
     if mismatched:
+        if allow_sync_switchover and meta_tli is not None and all(t > meta_tli for t in mismatched):
+            return ("WARN", "TIMELINE_SWITCHOVER_OBSERVED",
+                    f"standby timeline_id={mismatched[0]} advanced past install_meta.timeline_id={meta_tli} "
+                    "under failover_policy='allow_sync_switchover'; inspect pgcage.admin_events and re-capture pgcage.lock.json")
         return ("FAIL", "TIMELINE_CHANGED",
                 f"install_meta.timeline_id={meta_tli} != standby timeline_id={mismatched[0]} "
                 "(possible upstream promotion or PITR; run `pgcage check` on the primary and rebind/disarm)")
@@ -2872,6 +2887,7 @@ def _v7_check_meta_and_revisions(ctx: _CheckCtx) -> None:
 
     # Clone / restore / failover identity fence
     live_id = env["live_identity"]
+    allow_sync = ctx.spec.failover_policy == "allow_sync_switchover"
     if (
         cur_meta["cluster_system_id"] != live_id["cluster_system_id"]
         or cur_meta["database_oid"] != live_id["database_oid"]
@@ -2882,22 +2898,70 @@ def _v7_check_meta_and_revisions(ctx: _CheckCtx) -> None:
                  "run `pgcage disarm` or `pgcage rebind`)")
     if not ctx.in_recovery:
         if cur_meta["timeline_id"] != live_id["timeline_id"]:
-            ctx.fail("TIMELINE_CHANGED",
-                     f"install_meta.timeline_id={cur_meta['timeline_id']} != live timeline_id={live_id['timeline_id']} "
-                     "(possible standby promotion or PITR; audit revocations/pauses and run `pgcage rebind` or `pgcage disarm`)")
+            if (
+                allow_sync
+                and cur_meta["timeline_id"] is not None
+                and live_id["timeline_id"] > cur_meta["timeline_id"]
+            ):
+                ctx.warn(
+                    "TIMELINE_SWITCHOVER_OBSERVED",
+                    f"live timeline_id={live_id['timeline_id']} advanced past install_meta.timeline_id={cur_meta['timeline_id']} "
+                    "under failover_policy='allow_sync_switchover'; inspect pgcage.admin_events and re-capture pgcage.lock.json",
+                    {
+                        "old_timeline_id": cur_meta["timeline_id"],
+                        "live_timeline_id": live_id["timeline_id"],
+                        "failover_policy": ctx.spec.failover_policy,
+                    },
+                )
+            else:
+                ctx.fail("TIMELINE_CHANGED",
+                         f"install_meta.timeline_id={cur_meta['timeline_id']} != live timeline_id={live_id['timeline_id']} "
+                         "(possible standby promotion or PITR; audit revocations/pauses and run `pgcage rebind` or `pgcage disarm`)")
     else:
-        verdict = standby_timeline_verdict(cur_meta["timeline_id"], live_id)
+        verdict = standby_timeline_verdict(
+            cur_meta["timeline_id"], live_id, allow_sync_switchover=allow_sync
+        )
         if verdict is not None:
-            (ctx.fail if verdict[0] == "FAIL" else ctx.incomplete)(verdict[1], verdict[2])
+            emit = {"FAIL": ctx.fail, "WARN": ctx.warn, "INCOMPLETE": ctx.incomplete}[verdict[0]]
+            emit(verdict[1], verdict[2])
     if not ctx.capture and not ctx.in_recovery and not str(env.get("synchronous_standby_names") or "").strip():
-        ctx.warn("DURABILITY_POSTURE",
-                 "synchronous_standby_names is empty; committed revocations and tenant pauses can be lost on async failover "
-                 "(configure synchronous_standby_names for failover-durable security state)")
+        if allow_sync:
+            ctx.warn(
+                "DURABILITY_POSTURE",
+                "synchronous_standby_names is empty under failover_policy='allow_sync_switchover'; safe only on "
+                "storage-replicated quorum platforms (e.g. Aurora) — otherwise configure synchronous_standby_names "
+                "or switch back to failover_policy='fence_all'",
+            )
+        else:
+            ctx.warn("DURABILITY_POSTURE",
+                     "synchronous_standby_names is empty; committed revocations and tenant pauses can be lost on async failover "
+                     "(configure synchronous_standby_names for failover-durable security state)")
     if not ctx.capture:
         lock_id = env_lock["identity"]
         cur_id = {k: cur_meta[k] for k, _ in _IDENTITY_KEYS}
         if cur_id != lock_id:
-            if ctx.portable_lock:
+            non_tl_match = all(
+                cur_id[k] == lock_id[k]
+                for k in ("installation_id", "cluster_system_id", "database_oid", "database_name")
+            )
+            tl_advanced = (
+                cur_id["timeline_id"] is not None
+                and lock_id["timeline_id"] is not None
+                and cur_id["timeline_id"] > lock_id["timeline_id"]
+            )
+            if allow_sync and non_tl_match and tl_advanced:
+                ctx.warn(
+                    "TIMELINE_SWITCHOVER_OBSERVED",
+                    f"install_meta.timeline_id={cur_id['timeline_id']} advanced past lock timeline_id={lock_id['timeline_id']} "
+                    "under failover_policy='allow_sync_switchover'; inspect pgcage.admin_events and re-capture pgcage.lock.json",
+                    {
+                        "lock_timeline_id": lock_id["timeline_id"],
+                        "install_meta_timeline_id": cur_id["timeline_id"],
+                        "live_timeline_id": live_id["timeline_id"],
+                        "failover_policy": ctx.spec.failover_policy,
+                    },
+                )
+            elif ctx.portable_lock:
                 ctx.warn("PORTABLE_LOCK_IDENTITY_DIFFERENT", "live environment identity differs from portable lock baseline")
             else:
                 ctx.fail("ENVIRONMENT_IDENTITY_MISMATCH",
@@ -3988,6 +4052,7 @@ def _v7_check_acls_public_and_default_acl(ctx: _CheckCtx) -> None:
         conn, roles, findings, ctx.delegation,
         journal_owner=ctx.journal.owner if ctx.journal else None,
         phantom=ctx.phantom,
+        allow_sync_switchover=(ctx.spec.failover_policy == "allow_sync_switchover"),
     )
 
     # PUBLIC privileges on relations/columns anywhere in the database (W1-08 F-06 / W2 Fork 3)

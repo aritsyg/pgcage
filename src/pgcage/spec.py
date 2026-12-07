@@ -39,6 +39,8 @@ PHYS_IDENT_BAD_RE = re.compile(r"[\x00-\x1f\x7f-\x9f$\u061c\u200b\u200e\u200f\u2
 
 ALLOWED_TENANCY = frozenset({"column", "single"})
 ALLOWED_TENANT_TYPES = frozenset({"text", "uuid", "bigint", "integer"})
+ALLOWED_FAILOVER_POLICIES = frozenset({"fence_all", "allow_sync_switchover"})
+DEFAULT_FAILOVER_POLICY = "fence_all"
 ALLOWED_MASKS = frozenset({"plain", "email", "last4", "redact", "year"})
 ALLOWED_POOL_KINDS = frozenset({"outbox", "hold"})
 ALLOWED_WINDOWS: dict[str, int] = {"1h": 3600, "24h": 86400, "7d": 604800, "30d": 2592000}
@@ -1210,6 +1212,9 @@ class CageSpec:
     # `[environment] platform_admin_roles` are operator-declared managed-platform admin roles.
     auth_marker_roles: tuple[str, ...] = ()
     platform_admin_roles: tuple[str, ...] = ()
+    # Opt-in `[cage].failover_policy`: "fence_all" (strict default, omitted from canonical JSON) or
+    # "allow_sync_switchover" (storage-replicated Aurora / verified synchronous Multi-AZ switchovers).
+    failover_policy: str = DEFAULT_FAILOVER_POLICY
 
     @property
     def delegation_enabled(self) -> bool:
@@ -1220,16 +1225,19 @@ class CageSpec:
         return self.phantom is not None and self.phantom.enabled
 
     def to_canonical(self) -> dict[str, Any]:
+        cage_out: dict[str, Any] = {
+            "role_prefix": self.role_prefix,
+            "tenancy": self.tenancy,
+            "tenant_type": self.tenant_type,
+            "allow_global_approver": self.allow_global_approver,
+            "require_on_behalf_of": self.require_on_behalf_of,
+            "compat_v04": self.compat_v04,
+        }
+        if self.failover_policy != DEFAULT_FAILOVER_POLICY:
+            cage_out["failover_policy"] = self.failover_policy
         out = {
             "spec": self.spec_version,
-            "cage": {
-                "role_prefix": self.role_prefix,
-                "tenancy": self.tenancy,
-                "tenant_type": self.tenant_type,
-                "allow_global_approver": self.allow_global_approver,
-                "require_on_behalf_of": self.require_on_behalf_of,
-                "compat_v04": self.compat_v04,
-            },
+            "cage": cage_out,
             "tables": {k: v.to_canonical() for k, v in sorted(self.tables.items())},
             "pools": {k: v.to_canonical() for k, v in sorted(self.pools.items()) if not v.synthetic},
             "verbs": {k: v.to_canonical() for k, v in sorted(self.verbs.items()) if not v.synthetic},
@@ -1379,7 +1387,10 @@ def parse_spec_dict(raw: dict[str, Any]) -> CageSpec:
         raise SpecError("[cage] section is required")
     _reject_unknown_keys(
         cage_raw,
-        {"role_prefix", "tenancy", "tenant_type", "allow_global_approver", "require_on_behalf_of", "compat_v04"},
+        {
+            "role_prefix", "tenancy", "tenant_type", "allow_global_approver",
+            "require_on_behalf_of", "compat_v04", "failover_policy",
+        },
         "[cage]",
     )
     role_prefix = _check_logical_key(cage_raw.get("role_prefix", "pgcage"), "[cage].role_prefix")
@@ -1391,6 +1402,11 @@ def parse_spec_dict(raw: dict[str, Any]) -> CageSpec:
         raise SpecError(f"[cage].tenant_type: must be one of {sorted(ALLOWED_TENANT_TYPES)} (got {tenant_type!r})")
     if tenancy == "single" and "tenant_type" in cage_raw and tenant_type != "text":
         raise SpecError("[cage].tenant_type: only 'text' is valid when tenancy = 'single'")
+    failover_policy = cage_raw.get("failover_policy", DEFAULT_FAILOVER_POLICY)
+    if not isinstance(failover_policy, str) or failover_policy not in ALLOWED_FAILOVER_POLICIES:
+        raise SpecError(
+            f"[cage].failover_policy: must be one of {sorted(ALLOWED_FAILOVER_POLICIES)} (got {failover_policy!r})"
+        )
     allow_global = cage_raw.get("allow_global_approver", False)
     require_obo = cage_raw.get("require_on_behalf_of", False)
     compat_v04 = cage_raw.get("compat_v04", False)
@@ -2072,6 +2088,7 @@ def parse_spec_dict(raw: dict[str, Any]) -> CageSpec:
         phantom=phantom,
         auth_marker_roles=auth_markers,
         platform_admin_roles=platform_admins,
+        failover_policy=failover_policy,
     )
 
 
