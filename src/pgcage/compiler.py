@@ -3493,10 +3493,68 @@ def _render_ops_routines(
             meta_out[sig_key] = m
 
     # 0a. Layer-1 clone/restore/failover fence + per-transaction sync durability posture (P2-#9 / X2 / X3-F / v0.6 failover)
-    add(
-        "pgcage._check_env_fence()",
-        "pgcage._check_env_fence() RETURNS void",
+    if spec.failover_policy == "allow_sync_switchover":
+        _env_fence_body = """
+        DECLARE
+          v_m record;
+          v_tl integer;
+          v_prev_tl integer;
+        BEGIN
+          -- W2 2B: FK RI triggers (and every ENABLE ORIGIN trigger) are skipped under replica/local
+          -- session_replication_role; a money/authority mutation must never run with them disarmed.
+          IF pg_catalog.current_setting('session_replication_role') OPERATOR(pg_catalog.<>) 'origin' THEN
+            RAISE EXCEPTION 'SESSION_REPLICATION_ROLE' USING ERRCODE = '55000';
+          END IF;
+          SELECT m.cluster_system_id, m.database_oid, m.database_name, m.timeline_id INTO v_m
+            FROM pgcage.install_meta m LIMIT 1;
+          IF NOT FOUND THEN
+            RAISE EXCEPTION 'MISSING_INSTALL_META' USING ERRCODE = 'XX000';
+          END IF;
+          IF v_m.cluster_system_id IS DISTINCT FROM (SELECT system_identifier FROM pg_catalog.pg_control_system())
+             OR v_m.database_oid IS DISTINCT FROM (SELECT oid FROM pg_catalog.pg_database WHERE datname = pg_catalog.current_database())
+             OR v_m.database_name IS DISTINCT FROM pg_catalog.current_database() THEN
+            RAISE EXCEPTION 'CLONE_OR_RESTORE_FENCE' USING ERRCODE = '55000';
+          END IF;
+          SELECT CASE
+                   WHEN pg_catalog.pg_is_in_recovery() THEN (SELECT timeline_id FROM pg_catalog.pg_control_checkpoint())
+                   ELSE ('x' || pg_catalog.substr(pg_catalog.pg_walfile_name(pg_catalog.pg_current_wal_lsn()), 1, 8))::pg_catalog.bit(32)::pg_catalog.int4
+                 END
+            INTO v_tl;
+          IF v_m.timeline_id IS DISTINCT FROM v_tl THEN
+            IF v_m.timeline_id IS NULL OR v_tl IS NULL OR v_tl < v_m.timeline_id OR pg_catalog.pg_is_in_recovery() THEN
+              RAISE EXCEPTION 'TIMELINE_FAILOVER_FENCE' USING ERRCODE = '55000';
+            END IF;
+            -- Opt-in failover_policy = 'allow_sync_switchover': allow monotonic forward timeline continuity on
+            -- verified synchronous Multi-AZ / storage-replicated Aurora switchovers while emitting an audit event.
+            SELECT m.timeline_id INTO STRICT v_prev_tl FROM ONLY pgcage.install_meta m FOR UPDATE;
+            IF v_tl < v_prev_tl THEN
+              RAISE EXCEPTION 'TIMELINE_FAILOVER_FENCE' USING ERRCODE = '55000';
+            ELSIF v_tl > v_prev_tl THEN
+              UPDATE ONLY pgcage.install_meta SET timeline_id = v_tl;
+              INSERT INTO pgcage.admin_events (op, actor, tenant_id, target, detail)
+              VALUES (
+                'sync_switchover_timeline_advance',
+                session_user::pg_catalog.text,
+                NULL,
+                pg_catalog.current_database(),
+                pg_catalog.jsonb_build_object(
+                  'failover_policy', 'allow_sync_switchover',
+                  'old_timeline_id', v_prev_tl,
+                  'new_timeline_id', v_tl,
+                  'synchronous_standby_names', pg_catalog.current_setting('synchronous_standby_names')
+                )
+              );
+            END IF;
+          END IF;
+          -- Enforce transaction-local synchronous_commit >= 'on' for all security/money mutations (neutralizes
+          -- pooled session `SET synchronous_commit = off`/`local` bleed while preserving `remote_apply`).
+          IF pg_catalog.current_setting('synchronous_commit') NOT IN ('on', 'remote_apply') THEN
+            PERFORM pg_catalog.set_config('synchronous_commit', 'on', true);
+          END IF;
+        END
         """
+    else:
+        _env_fence_body = """
         DECLARE
           v_m record;
           v_tl integer;
@@ -3530,7 +3588,11 @@ def _render_ops_routines(
             PERFORM pg_catalog.set_config('synchronous_commit', 'on', true);
           END IF;
         END
-        """,
+        """
+    add(
+        "pgcage._check_env_fence()",
+        "pgcage._check_env_fence() RETURNS void",
+        _env_fence_body,
         tag="fn_check_env_fence", secdef=True,
     )
 
@@ -7180,7 +7242,11 @@ def compile_spec(
         s.extend(render_phantom_tables_ddl(spec, roles, pcat))
     s.append("REVOKE ALL ON ALL TABLES IN SCHEMA pgcage FROM PUBLIC;")
     s.append("REVOKE ALL ON ALL SEQUENCES IN SCHEMA pgcage FROM PUBLIC;")
-    for tbl_name, role_shapes in roles.ledger_acl_shape(delegation=deleg, phantom=ph_enabled).items():
+    for tbl_name, role_shapes in roles.ledger_acl_shape(
+        delegation=deleg,
+        phantom=ph_enabled,
+        allow_sync_switchover=(spec.failover_policy == "allow_sync_switchover"),
+    ).items():
         for rname, shp in role_shapes.items():
             if shp["table"]:
                 s.append(f"GRANT {', '.join(sorted(shp['table']))} ON {tbl_name} TO {_q(rname)};")

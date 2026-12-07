@@ -10,6 +10,7 @@ Core & CI:
   pgcage metrics           zero-PII queue depth and backlog metrics
   pgcage dev               ephemeral local PostgreSQL dev harness for zero-table specs
   pgcage disarm / rebind   fence a cloned database / re-anchor identity after pg_upgrade or cutover
+  pgcage prune             archive (hash-verified NDJSON.gz) and safely prune old terminal ledger rows
   pgcage uninstall         cleanly remove pgcage (refuses active work unless --force)
   pgcage lock              capture pgcage.lock.json (pgcage.lock/v7; supports --diff)
   pgcage check             verify a database against pgcage.lock.json (read-only; exit 1 on HARD drift)
@@ -91,6 +92,7 @@ from .phantom_runtime import PhantomApprover, PhantomClient, PhantomDraftSession
 from .phantom_ui import PhantomUiService, create_phantom_ui_server
 from .policy_witness import render_witness_text
 from .migrator import MigrationError, plan_spec_migration, render_disarm_sql, render_rebind_sql
+from .retention import RetentionError, prune_ledger
 from .spec import (PRESET_NAMES, CageSpec, JournalSpec, SpecError, decode_subject_key, load_preset, load_spec,
                    parse_canonical_spec, preset_toml_text)
 from .v5_manifest import LOCK_FORMAT_V7, capture_manifest_v7, check_manifest_v7, read_manifest_v7
@@ -192,7 +194,8 @@ def _to_stdout(path: str | os.PathLike[str] | None) -> bool:
 # Artifact options that may name /dev/stdout. stdout carries ONE document: with --json, none of them may name it,
 # and without it at most one.
 _STDOUT_OPTIONS = {"output": "-o", "json_out": "--json-out", "markdown_out": "--markdown-out",
-                   "summary_md": "--summary-md", "descriptor_out": "--descriptor-out"}
+                   "summary_md": "--summary-md", "descriptor_out": "--descriptor-out",
+                   "archive_out": "--archive-out"}
 # The document a command writes to stdout when no option sends it elsewhere: one more writer. (A human report is
 # prose, not a document: `_stdout_reserved` moves it to stderr.)
 _DEFAULT_STDOUT_DOCUMENT: dict[str, Callable[[argparse.Namespace], bool]] = {
@@ -210,7 +213,7 @@ def _stdout_artifacts(args: argparse.Namespace) -> list[str]:
 
 # Options that publish a regular file another step reads back (`pgcage ci`'s report is the `report-path` output, staged
 # and renamed in place): stdout cannot stand in for one.
-_FILE_ONLY_OPTIONS = {"cmd_ci": ("json_out", "summary_md")}
+_FILE_ONLY_OPTIONS = {"cmd_ci": ("json_out", "summary_md"), "cmd_prune": ("archive_out",)}
 
 
 def _refuse_two_stdout_writers(args: argparse.Namespace) -> None:
@@ -1367,6 +1370,57 @@ def cmd_rebind(args: argparse.Namespace) -> int:
         console.print(f"[green]Rebound install_meta cluster/database identity (prefix={spec.role_prefix}); re-capture pgcage.lock.json.[/]")
     elif not args.output:
         sys.stdout.write(sql_body)
+    return 0
+
+
+def cmd_prune(args: argparse.Namespace) -> int:
+    if args.dry_run and args.apply:
+        raise SystemExit("error: pass either --dry-run or --apply, not both")
+    dsn = _admin_dsn(args)
+    apply_mode = bool(args.apply)
+    try:
+        res = prune_ledger(
+            dsn,
+            older_than=args.older_than,
+            archive_out=args.archive_out,
+            apply=apply_mode,
+        )
+    except RetentionError as exc:
+        raise SystemExit(f"error: {sanitize_text_line(exc, 400)}") from None
+
+    if args.json:
+        _emit_json(res.to_dict())
+        return 0
+
+    out_con = err_console if args.json else console
+    if res.mode == "dry_run":
+        out_con.print(
+            f"[cyan]Dry-run[/] ledger retention (older_than={escape(res.older_than)}, cutoff={escape(res.cutoff)}): "
+            f"scanned={res.total_actions_scanned}, "
+            f"eligible actions={res.eligible_counts['actions']}, "
+            f"events={res.eligible_counts['action_events']}, "
+            f"receipts={res.eligible_counts['projection_receipts']}, "
+            f"phantom_undo={res.eligible_counts['phantom_undo_journal']}, "
+            f"phantom_drafts={res.eligible_counts['phantom_drafts']}"
+        )
+    else:
+        out_con.print(
+            f"[green]Pruned[/] ledger rows (older_than={escape(res.older_than)}, cutoff={escape(res.cutoff)}): "
+            f"actions={res.deleted_counts['actions']}, "
+            f"events={res.deleted_counts['action_events']}, "
+            f"receipts={res.deleted_counts['projection_receipts']}, "
+            f"phantom_undo={res.deleted_counts['phantom_undo_journal']}, "
+            f"phantom_drafts={res.deleted_counts['phantom_drafts']}"
+        )
+        if res.archive_path:
+            out_con.print(
+                f"  Archive: {escape(res.archive_path)} "
+                f"(verified={res.archive_verified}, payload_sha256={escape(str(res.archive_payload_sha256)[:16])}…)"
+            )
+    nonzero_skipped = {k: v for k, v in res.skipped_actions.items() if v > 0}
+    if nonzero_skipped:
+        parts = ", ".join(f"{k}={v}" for k, v in sorted(nonzero_skipped.items()))
+        out_con.print(f"  Protected / skipped actions: {escape(parts)}")
     return 0
 
 
@@ -3672,6 +3726,18 @@ def main(argv: list[str] | None = None) -> None:
     sp.add_argument("--reason", default="same_environment_rebind")
     sp.add_argument("-o", "--output")
     sp.set_defaults(func=cmd_rebind)
+
+    sp = sub.add_parser(
+        "prune",
+        help="safely archive (hash-verified NDJSON.gz) and prune old terminal ledger rows without violating active budgets, holds, delegations, or MATCH FULL FKs",
+    )
+    sp.add_argument("--admin-dsn", "--dsn", dest="admin_dsn")
+    sp.add_argument("--older-than", default="30d", help="retention cutoff duration (e.g. 30d, 7d, 24h, 3600s; default: 30d)")
+    sp.add_argument("--archive-out", help="write & hash-verify archived rows to this .ndjson or .ndjson.gz file before committing deletes")
+    sp.add_argument("--dry-run", action="store_true", help="evaluate eligible and protected rows without modifying the database or writing files (default)")
+    sp.add_argument("--apply", action="store_true", help="archive (if --archive-out given) and atomically delete eligible old terminal rows")
+    sp.add_argument("--json", action="store_true", help=json_help)
+    sp.set_defaults(func=cmd_prune)
 
     sp = sub.add_parser("metrics", help="print zero-PII queue depth & backlog metrics via <prefix>_auditor")
     sp.add_argument("--admin-dsn", "--dsn", dest="admin_dsn")

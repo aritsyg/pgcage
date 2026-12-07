@@ -3071,7 +3071,7 @@ def cage_status(dsn: str) -> dict[str, Any]:
         conn.execute("SELECT pg_catalog.set_config('search_path', 'pg_catalog, pg_temp', false)")
         meta = conn.execute(
             "SELECT pgcage_version, schema_version, role_prefix, tenancy, tenant_type, compat_v04, "
-            "roles_managed, owner_mode, allow_global_approver, require_on_behalf_of "
+            "roles_managed, owner_mode, allow_global_approver, require_on_behalf_of, timeline_id "
             "FROM pgcage.install_meta LIMIT 1"
         ).fetchone()
         rev = conn.execute(
@@ -3166,6 +3166,7 @@ def cage_status(dsn: str) -> dict[str, Any]:
                 "receipts": int(receipts[0]) if receipts else None,
                 "journal_rows": None,  # W14 AB-5a: never counted (see the docstring)
             })
+    live_cage = live_spec.get("cage") if isinstance(live_spec.get("cage"), dict) else {}
     return {
         "pgcage_version": meta[0],
         "schema_version": int(meta[1]),
@@ -3175,6 +3176,8 @@ def cage_status(dsn: str) -> dict[str, Any]:
         "compat_v04": bool(meta[5]),
         "roles_managed": bool(meta[6]),
         "owner_mode": meta[7],
+        "failover_policy": str(live_cage.get("failover_policy") or "fence_all"),
+        "timeline_id": int(meta[10]) if meta[10] is not None else None,
         "spec_rev": int(rev[0]),
         "spec_sha256": rev[1],
         "compiled_sha256": rev[2],

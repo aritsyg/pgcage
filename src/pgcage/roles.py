@@ -666,7 +666,13 @@ class V5RoleRegistry:
             "pgcage.claim_cursors": {o: frozenset({"SELECT", "INSERT", "UPDATE"})},
         }
 
-    def ledger_acl_shape(self, *, delegation: bool = False, phantom: bool = False) -> dict[str, dict[str, dict[str, Any]]]:
+    def ledger_acl_shape(
+        self,
+        *,
+        delegation: bool = False,
+        phantom: bool = False,
+        allow_sync_switchover: bool = False,
+    ) -> dict[str, dict[str, dict[str, Any]]]:
         """Exact least-privilege table + column ACL shape for v0.5.0 ledger tables (Sol S04)."""
         w, o = self.writer_fn, self.ops_fn
 
@@ -756,6 +762,7 @@ class V5RoleRegistry:
                         "allow_global_approver", "require_on_behalf_of", "tenancy",
                         "installation_id", "cluster_system_id", "database_oid", "database_name", "timeline_id",
                     ),
+                    **({"update": ("timeline_id",)} if allow_sync_switchover else {}),
                 ),
             },
         }

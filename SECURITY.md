@@ -204,6 +204,49 @@ The fence triggers after every promotion, synchronous or not, because the databa
 the inside whether a transaction was lost. It converts a silent rewind into an explicit stop that a
 person has to clear.
 
+#### Configurable failover policy (`[cage].failover_policy`)
+
+The strict default is `failover_policy = "fence_all"` (above): every timeline change halts all
+fenced writes with `TIMELINE_FAILOVER_FENCE` (`55000`) until an operator audits the failover and
+runs `pgcage rebind`.
+
+For deployments whose storage or replication architecture guarantees **zero-RPO switchovers** —
+specifically **Amazon Aurora PostgreSQL** (quorum storage-replicated volume shared across writers)
+or **verified synchronous Multi-AZ** with non-empty `synchronous_standby_names` and no async
+promotion path — operators may explicitly opt into:
+
+```toml
+[cage]
+failover_policy = "allow_sync_switchover"
+```
+
+Exact security & durability guarantees under `allow_sync_switchover`:
+
+- **Clone and restore fencing is unchanged.** Any change to `cluster_system_id`, `database_oid`,
+  or `database_name` still fails closed immediately with `CLONE_OR_RESTORE_FENCE` (`55000`) at
+  runtime and `ENVIRONMENT_IDENTITY_MISMATCH` (`FAIL`) in `pgcage check`.
+- **Monotonic forward timelines only.** A backward or null timeline (`live_timeline_id <
+  install_meta.timeline_id`) still fails closed with `TIMELINE_FAILOVER_FENCE` (`55000`) at runtime
+  and `TIMELINE_CHANGED` (`FAIL`) in `pgcage check`.
+- **Single-shot audit event on timeline advance.** On the first mutating call that observes
+  `live_timeline_id > install_meta.timeline_id`, `pgcage._check_env_fence()` locks the singleton
+  `pgcage.install_meta` row (`FOR UPDATE`), advances `install_meta.timeline_id` to the new timeline,
+  and inserts a `sync_switchover_timeline_advance` record into `pgcage.admin_events` (recording
+  `old_timeline_id`, `new_timeline_id`, `failover_policy`, and `synchronous_standby_names`) within
+  the same transaction. Runtime writes continue without a 3 AM outage.
+- **Explicit `pgcage check` visibility.** Until `pgcage.lock.json` is re-captured, `pgcage check`
+  emits a `WARN` finding `TIMELINE_SWITCHOVER_OBSERVED` showing the lock, `install_meta`, and live
+  timelines, and continues to emit `DURABILITY_POSTURE` whenever `synchronous_standby_names` is
+  empty.
+- **Migration classification.** Switching `fence_all -> allow_sync_switchover` is classified as a
+  `LOOSENING` migration (requiring `--allow-loosening`); switching back is `TIGHTENING` and
+  immediately revokes `UPDATE (timeline_id)` on `pgcage.install_meta` from `<prefix>_ops_fn`.
+- **Durability assumption (operator responsibility).** `allow_sync_switchover` MUST NOT be enabled
+  on clusters that can perform asynchronous failover with RPO > 0 (such as standard async streaming
+  replicas or cross-region DR promotions), because a promoted async standby can silently lose
+  committed revocations or tenant pauses if writes resume automatically. Keep the default
+  `failover_policy = "fence_all"` whenever async promotion is possible.
+
 Read-only routines are not fenced. `get_v1`, `list_v1`, `describe_v1`, and the status and list
 routines keep working on a promoted node, including for a grant whose revocation was lost. The
 exposure is masked reads within that grant's scopes until it expires, at most 900 s after it was
