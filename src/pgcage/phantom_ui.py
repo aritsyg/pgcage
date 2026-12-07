@@ -42,7 +42,13 @@ import psycopg
 
 from .error_codes import sanitize_text_line
 from .mcp_server import strict_json_loads
-from .phantom_runtime import PhantomApprover, PhantomClient, PhantomWorker, _safe_pg_error_text
+from .phantom_runtime import (
+    PhantomApprover,
+    PhantomClient,
+    PhantomSqlProvenanceStore,
+    PhantomWorker,
+    _safe_pg_error_text,
+)
 from .v5_runtime import CommitOutcomeUnknown
 from .tokens import load_grant_token
 
@@ -155,6 +161,8 @@ class PhantomUiService:
         agent_token_loader: Callable[[], str] | None = None,
         pair_secret: str | None = None,
         one_click_undo: bool = False,
+        provenance_store: PhantomSqlProvenanceStore | None = None,
+        provenance_dir: str | Path | None = None,
     ) -> None:
         self.pair_secret = pair_secret or secrets.token_urlsafe(24)
         self._one_click_undo = bool(one_click_undo)
@@ -169,6 +177,21 @@ class PhantomUiService:
         self._agent_token = agent_token
         self._agent_token_file = Path(agent_token_file) if agent_token_file else None
         self._agent_token_loader = agent_token_loader
+        self._provenance = (
+            provenance_store
+            if provenance_store is not None
+            else PhantomSqlProvenanceStore(storage_dir=provenance_dir)
+        )
+
+    def record_sql_preview(
+        self,
+        sql_text: str,
+        *,
+        action_uid: str | None = None,
+        draft_uid: str | None = None,
+    ) -> str | None:
+        """Attach an untrusted SQL provenance snippet to an action/draft for UI inspection."""
+        return self._provenance.record(sql_text, action_uid=action_uid, draft_uid=draft_uid)
 
     def verify_pair_secret(self, candidate: str) -> bool:
         try:
@@ -247,21 +270,41 @@ class PhantomUiService:
         for item in pending:
             args = item.get("args") or {}
             duid = args.get("draft_uid")
+            auid = item.get("action_uid")
             draft_data: dict[str, Any] | None = None
             if isinstance(duid, str) and _UUID_RE.match(duid):
                 try:
                     draft_data = self._approver.draft(tok, duid, limit=preview_limit, offset=0)
                 except psycopg.Error:
                     draft_data = None
-            enriched.append({**item, "draft": draft_data})
+            sql_preview = self._provenance.lookup(
+                action_uid=auid if isinstance(auid, str) else None,
+                draft_uid=duid if isinstance(duid, str) else None,
+            )
+            row_item: dict[str, Any] = {**item, "draft": draft_data}
+            if sql_preview:
+                row_item["sql_preview"] = sql_preview
+            enriched.append(row_item)
         hist = self._approver.history(tok, limit=50)
+        hist_items: list[dict[str, Any]] = []
+        for h in (hist.get("items") or []):
+            h_item = dict(h)
+            h_auid = h_item.get("action_uid")
+            h_duid = h_item.get("draft_uid")
+            h_sql = self._provenance.lookup(
+                action_uid=h_auid if isinstance(h_auid, str) else None,
+                draft_uid=h_duid if isinstance(h_duid, str) else None,
+            )
+            if h_sql:
+                h_item["sql_preview"] = h_sql
+            hist_items.append(h_item)
         return {
             "ok": True,
             "auto_apply": self.auto_apply,
             "can_undo": self.can_undo,
             "one_click_undo": bool(self._one_click_undo and self.can_undo),
             "pending": enriched,
-            "history": hist.get("items") or [],
+            "history": hist_items,
         }
 
     def get_draft(self, draft_uid: str, *, limit: int = 100, offset: int = 0) -> dict[str, Any]:

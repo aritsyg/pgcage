@@ -23,11 +23,15 @@ import concurrent.futures
 import hashlib
 import json
 import math
+import os
 import re
 import secrets
+import stat
 import threading
 import time
+from collections import OrderedDict
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import psycopg
@@ -42,8 +46,10 @@ __all__ = [
     "PhantomApprover",
     "PhantomClient",
     "PhantomDraftSession",
+    "PhantomSqlProvenanceStore",
     "PhantomWorker",
     "classify_sql_tx_control",
+    "format_sql_preview",
     "race_compare",
 ]
 
@@ -296,6 +302,240 @@ _READ_ONLY_HEAD_RE = re.compile(
 )
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _OP_ID_RE = re.compile(r"[A-Za-z0-9_-]{8,64}")
+_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+DEFAULT_MAX_SQL_PROVENANCE_ENTRIES = 256
+DEFAULT_MAX_SQL_PROVENANCE_CHARS = 4096
+_MAX_SQL_PROVENANCE_FILE_BYTES = 16_384
+_MAX_SESSION_SQL_STATEMENTS = 64
+_MAX_SESSION_SQL_CHARS = 8192
+_SQL_TRUNC_MARKER = "\n-- [truncated]"
+
+
+def format_sql_preview(sql_or_stmts: str | list[str] | tuple[str, ...], *, max_chars: int = DEFAULT_MAX_SQL_PROVENANCE_CHARS) -> str:
+    """Normalize and bound untrusted SQL statements into a display-safe plain-text provenance preview."""
+    cap = max(64, min(int(max_chars), 16_384))
+    if isinstance(sql_or_stmts, str):
+        raw = sql_or_stmts.replace("\x00", "").strip()
+    else:
+        parts: list[str] = []
+        for s in sql_or_stmts:
+            if not isinstance(s, str):
+                continue
+            cleaned = s.replace("\x00", "").strip()
+            if not cleaned:
+                continue
+            parts.append(cleaned.rstrip(";").rstrip() + ";")
+        raw = "\n".join(parts)
+    if not raw:
+        return ""
+    if len(raw) <= cap:
+        return raw
+    keep = max(1, cap - len(_SQL_TRUNC_MARKER))
+    return raw[:keep].rstrip() + _SQL_TRUNC_MARKER
+
+
+class PhantomSqlProvenanceStore:
+    """Bounded, symlink-safe SQL provenance sidecar keyed strictly by canonical UUID (`action_uid` / `draft_uid`).
+
+    Stores untrusted SQL text OUTSIDE the frozen `phantom_apply` SQL wire contract so `spec.py`,
+    `submit_v1`, and `display_digest` anti-TOCTOU verification stay 100% untouched while the Review
+    UI can show a collapsible `View SQL (untrusted)` preview strictly via `textContent`.
+    """
+
+    def __init__(
+        self,
+        *,
+        storage_dir: str | Path | None = None,
+        max_entries: int = DEFAULT_MAX_SQL_PROVENANCE_ENTRIES,
+        max_chars: int = DEFAULT_MAX_SQL_PROVENANCE_CHARS,
+    ) -> None:
+        self._storage_dir = Path(storage_dir) if storage_dir is not None else None
+        self._max_entries = max(1, min(int(max_entries), 2048))
+        self._max_chars = max(64, min(int(max_chars), 16_384))
+        self._lock = threading.Lock()
+        self._cache: OrderedDict[str, str] = OrderedDict()
+
+    @property
+    def storage_dir(self) -> Path | None:
+        return self._storage_dir
+
+    @staticmethod
+    def _norm_uid(val: str | None) -> str | None:
+        if not isinstance(val, str):
+            return None
+        s = val.strip()
+        if not _UUID_RE.fullmatch(s):
+            return None
+        return s.lower()
+
+    def _ensure_safe_dir(self, *, create: bool) -> Path | None:
+        d = self._storage_dir
+        if d is None:
+            return None
+        try:
+            st = os.lstat(d)
+        except FileNotFoundError:
+            if not create:
+                return None
+            # Refuse any symlinked parent leaf where possible; create strictly mode 0700.
+            d.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                os.mkdir(d, 0o700)
+            except FileExistsError:
+                pass
+            try:
+                st = os.lstat(d)
+            except OSError:
+                return None
+        except OSError:
+            return None
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+            return None
+        if hasattr(os, "geteuid") and st.st_uid != os.geteuid():
+            return None
+        return d
+
+    def _write_disk_entry(self, d: Path, uid: str, text: str) -> None:
+        target = d / f"{uid}.sql"
+        try:
+            st_t = os.lstat(target)
+            if stat.S_ISLNK(st_t.st_mode) or not stat.S_ISREG(st_t.st_mode):
+                return
+        except FileNotFoundError:
+            pass
+        except OSError:
+            return
+        tmp = d / f".tmp-{uid}-{secrets.token_hex(6)}"
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        data = text.encode("utf-8")
+        try:
+            fd = os.open(tmp, flags, 0o600)
+            try:
+                os.write(fd, data)
+            finally:
+                os.close(fd)
+            os.replace(tmp, target)
+        except OSError:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            return
+        self._prune_disk(d)
+
+    def _prune_disk(self, d: Path) -> None:
+        try:
+            entries: list[tuple[float, Path]] = []
+            for p in d.iterdir():
+                if not p.name.endswith(".sql"):
+                    continue
+                stem = p.name[:-4]
+                if not _UUID_RE.fullmatch(stem):
+                    continue
+                try:
+                    st = os.lstat(p)
+                except OSError:
+                    continue
+                if stat.S_ISREG(st.st_mode) and not stat.S_ISLNK(st.st_mode):
+                    entries.append((st.st_mtime, p))
+            if len(entries) <= self._max_entries:
+                return
+            entries.sort(key=lambda pair: pair[0])
+            for _, victim in entries[: len(entries) - self._max_entries]:
+                try:
+                    os.unlink(victim)
+                except OSError:
+                    pass
+        except OSError:
+            pass
+
+    def _read_disk_entry(self, d: Path, uid: str) -> str | None:
+        target = d / f"{uid}.sql"
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            fd = os.open(target, flags)
+        except OSError:
+            return None
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                return None
+            if hasattr(os, "geteuid") and st.st_uid != os.geteuid():
+                return None
+            if st.st_size <= 0 or st.st_size > _MAX_SQL_PROVENANCE_FILE_BYTES:
+                return None
+            chunks: list[bytes] = []
+            rem = _MAX_SQL_PROVENANCE_FILE_BYTES + 1
+            while rem > 0:
+                chunk = os.read(fd, min(4096, rem))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                rem -= len(chunk)
+            raw = b"".join(chunks)
+            if len(raw) > _MAX_SQL_PROVENANCE_FILE_BYTES:
+                return None
+        except OSError:
+            return None
+        finally:
+            os.close(fd)
+        text = format_sql_preview(raw.decode("utf-8", errors="replace"), max_chars=self._max_chars)
+        return text or None
+
+    def record(
+        self,
+        sql_text: str,
+        *,
+        action_uid: str | None = None,
+        draft_uid: str | None = None,
+    ) -> str | None:
+        """Record bounded untrusted SQL provenance under `action_uid` and/or `draft_uid`."""
+        cleaned = format_sql_preview(sql_text, max_chars=self._max_chars)
+        if not cleaned:
+            return None
+        keys = [k for k in (self._norm_uid(action_uid), self._norm_uid(draft_uid)) if k is not None]
+        if not keys:
+            return None
+        with self._lock:
+            for k in keys:
+                self._cache[k] = cleaned
+                self._cache.move_to_end(k)
+            while len(self._cache) > self._max_entries:
+                self._cache.popitem(last=False)
+            d = self._ensure_safe_dir(create=True)
+            if d is not None:
+                for k in keys:
+                    self._write_disk_entry(d, k, cleaned)
+        return cleaned
+
+    def lookup(
+        self,
+        *,
+        action_uid: str | None = None,
+        draft_uid: str | None = None,
+    ) -> str | None:
+        """Look up bounded untrusted SQL provenance by `action_uid` or `draft_uid`."""
+        keys = [k for k in (self._norm_uid(action_uid), self._norm_uid(draft_uid)) if k is not None]
+        if not keys:
+            return None
+        with self._lock:
+            for k in keys:
+                val = self._cache.get(k)
+                if val is not None:
+                    self._cache.move_to_end(k)
+                    return val
+            d = self._ensure_safe_dir(create=False)
+            if d is not None:
+                for k in keys:
+                    val = self._read_disk_entry(d, k)
+                    if val is not None:
+                        self._cache[k] = val
+                        self._cache.move_to_end(k)
+                        while len(self._cache) > self._max_entries:
+                            self._cache.popitem(last=False)
+                        return val
+        return None
 
 
 def _extract_pgcage_code(exc: BaseException) -> str:
@@ -443,6 +683,8 @@ class PhantomDraftSession:
         self._tx_gen = 0
         self._bound_tenant: str | None = None
         self._preview_secret: str | None = None
+        self._executed_sql: list[str] = []
+        self._executed_sql_chars: int = 0
 
     @property
     def session_id(self) -> str:
@@ -460,9 +702,30 @@ class PhantomDraftSession:
     def is_open(self) -> bool:
         return self._conn is not None and not self._conn.closed
 
+    @property
+    def executed_sql(self) -> tuple[str, ...]:
+        return tuple(self._executed_sql)
+
+    def sql_preview(self, *, max_chars: int = DEFAULT_MAX_SQL_PROVENANCE_CHARS) -> str:
+        """Return bounded plain-text SQL executed in the current draft transaction."""
+        return format_sql_preview(self._executed_sql, max_chars=max_chars)
+
+    def _record_executed_sql(self, sql_text: str) -> None:
+        cleaned = sql_text.replace("\x00", "").strip()
+        if not cleaned or len(self._executed_sql) >= _MAX_SESSION_SQL_STATEMENTS:
+            return
+        if self._executed_sql_chars >= _MAX_SESSION_SQL_CHARS:
+            return
+        rem = _MAX_SESSION_SQL_CHARS - self._executed_sql_chars
+        snippet = cleaned if len(cleaned) <= rem else cleaned[:rem]
+        self._executed_sql.append(snippet)
+        self._executed_sql_chars += len(snippet)
+
     def _bind_tenant(self, conn: psycopg.Connection) -> None:
         self._tx_gen += 1
         self._preview_secret = None
+        self._executed_sql.clear()
+        self._executed_sql_chars = 0
         conn.execute("SET LOCAL TRANSACTION ISOLATION LEVEL READ COMMITTED")
         if self._lock_timeout_ms is not None:
             conn.execute("SELECT pg_catalog.set_config('lock_timeout', %s, true)", (f"{self._lock_timeout_ms}ms",))
@@ -722,6 +985,7 @@ class PhantomDraftSession:
                     self._bind_tenant(conn)
                 else:
                     conn.execute(f"RELEASE SAVEPOINT {sp}")
+                    self._record_executed_sql(sql_text)
                 return {
                     "ok": True,
                     "columns": st["columns"],
@@ -777,6 +1041,7 @@ class PhantomDraftSession:
                 self._bind_tenant(conn)
             else:
                 conn.execute(f"RELEASE SAVEPOINT {sp}")
+                self._record_executed_sql(sql_text)
             return {
                 "ok": True,
                 "columns": cols,
@@ -965,6 +1230,8 @@ class PhantomDraftSession:
         # Neon P2-1: ALWAYS close socket even if rollback() raises psycopg.Error (e.g. active COPY_OUT)!
         conn = self._conn
         self._conn = None
+        self._executed_sql.clear()
+        self._executed_sql_chars = 0
         if conn is not None and not conn.closed:
             try:
                 conn.rollback()
@@ -979,10 +1246,24 @@ class PhantomDraftSession:
 class PhantomClient:
     """Exec-lane client (`<prefix>_exec` login + agent grant token)."""
 
-    def __init__(self, exec_dsn: str, *, connect_timeout_s: int = 5, statement_timeout_ms: int = 30_000) -> None:
+    def __init__(
+        self,
+        exec_dsn: str,
+        *,
+        connect_timeout_s: int = 5,
+        statement_timeout_ms: int = 30_000,
+        provenance_store: PhantomSqlProvenanceStore | None = None,
+        provenance_dir: str | Path | None = None,
+    ) -> None:
         self._dsn = exec_dsn
         self._connect_timeout_s = max(1, int(connect_timeout_s))
         self._statement_timeout_ms = max(100, int(statement_timeout_ms))
+        if provenance_store is not None:
+            self._provenance: PhantomSqlProvenanceStore | None = provenance_store
+        elif provenance_dir is not None:
+            self._provenance = PhantomSqlProvenanceStore(storage_dir=provenance_dir)
+        else:
+            self._provenance = None
 
     def _connect(self, *, autocommit: bool) -> psycopg.Connection:
         conn = psycopg.connect(self._dsn, autocommit=autocommit, connect_timeout=self._connect_timeout_s)
@@ -1002,6 +1283,8 @@ class PhantomClient:
         *,
         operation_id: str | None = None,
         summary: str | None = None,
+        sql_text: str | None = None,
+        provenance_store: PhantomSqlProvenanceStore | None = None,
     ) -> dict[str, Any]:
         """Atomically verify & store a signed phantom draft envelope AND submit a `phantom_apply` action."""
         if operation_id is not None and (not isinstance(operation_id, str) or not _OP_ID_RE.fullmatch(operation_id)):
@@ -1026,15 +1309,20 @@ class PhantomClient:
                 if connection_lost(exc):
                     raise CommitOutcomeUnknown(f"propose commit outcome unknown for operation_id={op_id}") from exc
                 raise
+        draft_uid_s = str(prop["draft_uid"])
+        action_uid_s = str(sub["action_uid"])
+        store = provenance_store if provenance_store is not None else self._provenance
+        if store is not None and isinstance(sql_text, str) and sql_text.strip():
+            store.record(sql_text, action_uid=action_uid_s, draft_uid=draft_uid_s)
         return {
             "ok": True,
             "operation_id": op_id,
-            "draft_uid": str(prop["draft_uid"]),
+            "draft_uid": draft_uid_s,
             "diff_sha256": str(prop["diff_sha256"]),
             "row_count": int(prop["row_count"]),
             "tables": list(prop.get("tables") or []),
             "summary": prop.get("summary") or {},
-            "action_uid": str(sub["action_uid"]),
+            "action_uid": action_uid_s,
             "status": str(sub["status"]),
         }
 

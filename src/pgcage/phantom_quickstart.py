@@ -1383,6 +1383,7 @@ def quickstart_up(
             exec_dsn=exec_dsn,
             agent_token_loader=lambda: _read_private_text(agent_token_file).strip(),
             one_click_undo=True,
+            provenance_dir=agent_dir / "sql_provenance",
         )
         ui_srv = create_phantom_ui_server(svc, host=host, port=int(port))
         bound_host, bound_port = ui_srv.server_address[:2]
@@ -1467,6 +1468,40 @@ def _remove_owned_files_only(directory: Path, allowed_names: frozenset[str]) -> 
         return True
     except OSError:
         return removed_any
+
+
+_PROV_SQL_FILE_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.sql$")
+
+
+def _remove_sql_provenance_dir(prov_dir: Path) -> None:
+    """Safely remove UUID-named SQL provenance sidecar files without ever chasing symlinks."""
+    try:
+        st = os.lstat(prov_dir)
+    except FileNotFoundError:
+        return
+    except OSError:
+        return
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid():
+        return
+    try:
+        for child in prov_dir.iterdir():
+            if not _PROV_SQL_FILE_RE.fullmatch(child.name):
+                continue
+            try:
+                fst = os.lstat(child)
+            except OSError:
+                continue
+            if stat.S_ISREG(fst.st_mode) and not stat.S_ISLNK(fst.st_mode) and fst.st_uid == os.geteuid():
+                try:
+                    os.unlink(child)
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    try:
+        os.rmdir(prov_dir)
+    except OSError:
+        pass
 
 
 def quickstart_down(
@@ -1698,6 +1733,7 @@ def quickstart_down(
         )
         if retain_uninstall_meta:
             # Remove all secret/credential files, retaining ONLY non-secret uninstall metadata so `down --uninstall` works!
+            _remove_sql_provenance_dir(agent_dir / "sql_provenance")
             _remove_owned_files_only(agent_dir, _AGENT_SECRET_FILES)
             scrubbed_meta = {
                 "pgcage_quickstart_marker": True,
@@ -1711,6 +1747,7 @@ def quickstart_down(
             _write_private_file_atomic(meta_path, json.dumps(scrubbed_meta, indent=2) + "\n")
             agent_removed = False
         else:
+            _remove_sql_provenance_dir(agent_dir / "sql_provenance")
             agent_removed = _remove_owned_files_only(agent_dir, _AGENT_OWNED_FILES)
 
         if validated_human_dir is not None:

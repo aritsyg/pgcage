@@ -3090,8 +3090,25 @@ def _resolve_phantom_agent_creds(args: argparse.Namespace) -> tuple[str, str, st
     return ph_dsn, ex_dsn, token_file
 
 
+def _resolve_phantom_provenance_dir(args: argparse.Namespace) -> Path | None:
+    """Resolve optional SQL provenance sidecar directory from `--provenance-dir`, `--connection-file`, or `--state-dir`."""
+    explicit = getattr(args, "provenance_dir", None)
+    if isinstance(explicit, str) and explicit.strip():
+        return Path(explicit.strip())
+    conn_file = getattr(args, "connection_file", None)
+    if isinstance(conn_file, str) and conn_file.strip():
+        return Path(conn_file.strip()).parent / "sql_provenance"
+    state_dir = getattr(args, "state_dir", None)
+    if isinstance(state_dir, str) and state_dir.strip():
+        cand = Path(state_dir.strip())
+        if (cand / "agent-conn.json").exists() or (cand / "quickstart.json").exists():
+            return cand / "sql_provenance"
+    return None
+
+
 def cmd_phantom_run(args: argparse.Namespace) -> int:
     dsn, resolved_exec_dsn, resolved_token_file = _resolve_phantom_agent_creds(args)
+    prov_dir = _resolve_phantom_provenance_dir(args)
     if not dsn:
         raise SystemExit("error: pass --dsn, --connection-file, --state-dir (.pgcage), or set PGCAGE_PHANTOM_DSN")
     if bool(args.sql) == bool(args.file):
@@ -3121,11 +3138,12 @@ def cmd_phantom_run(args: argparse.Namespace) -> int:
             raise SystemExit("error: --propose requires --exec-dsn, --connection-file, --state-dir, or PGCAGE_EXEC_DSN")
         tok = _resolve_token_opt(resolved_token_file, allow_k8s=bool(args.allow_k8s_secret_symlink))
         assert isinstance(envelope, dict)
-        propose_res = PhantomClient(resolved_exec_dsn).propose(
+        propose_res = PhantomClient(resolved_exec_dsn, provenance_dir=prov_dir).propose(
             tok,
             envelope,
             operation_id=args.operation_id,
             summary=getattr(args, "summary", None),
+            sql_text=sql_text,
         )
 
     out = {"ok": not commit_failed_guard, "exec": exec_res, "preview": safe_prev}
@@ -3156,6 +3174,7 @@ def cmd_phantom_run(args: argparse.Namespace) -> int:
 def cmd_phantom_repl(args: argparse.Namespace) -> int:
     allow_k8s = bool(args.allow_k8s_secret_symlink)
     dsn, resolved_exec_dsn, resolved_token_file = _resolve_phantom_agent_creds(args)
+    prov_dir = _resolve_phantom_provenance_dir(args)
     if not dsn:
         raise SystemExit("error: pass --dsn, --connection-file, --state-dir (.pgcage), or set PGCAGE_PHANTOM_DSN")
     console.print("[bold green]pgcage UNCOMMITTABLE REPL[/] (COMMIT is structurally refused with 25P99)")
@@ -3194,7 +3213,10 @@ def cmd_phantom_repl(args: argparse.Namespace) -> int:
                         continue
                     tok = _resolve_token_opt(resolved_token_file, allow_k8s=allow_k8s)
                     prev = sess.preview(limit=1, offset=0)
-                    prop = PhantomClient(exec_dsn).propose(tok, prev["envelope"])
+                    sql_snap = sess.sql_preview()
+                    prop = PhantomClient(exec_dsn, provenance_dir=prov_dir).propose(
+                        tok, prev["envelope"], sql_text=sql_snap or None,
+                    )
                     sess.rollback()
                     console.print(json.dumps(prop, indent=2, default=str))
                     continue
@@ -3247,12 +3269,14 @@ def cmd_phantom_mcp(args: argparse.Namespace) -> int:
     if not exec_dsn:
         raise SystemExit("error: pass --exec-dsn, --connection-file, or set PGCAGE_EXEC_DSN")
     tok_file = args.token_file
+    prov_dir = _resolve_phantom_provenance_dir(args)
     srv = PhantomMcpServer(
         phantom_dsn=ph_dsn,
         exec_dsn=exec_dsn,
         token_loader=lambda: _resolve_token_opt(tok_file, allow_k8s=allow_k8s),
         tenant=args.tenant,
         max_line_bytes=int(args.max_line_bytes),
+        provenance_dir=prov_dir,
     )
     return srv.serve_stdio()
 
@@ -3358,6 +3382,7 @@ def cmd_phantom_ui(args: argparse.Namespace) -> int:
     exec_dsn = args.exec_dsn or os.environ.get("PGCAGE_EXEC_DSN", "").strip() or None
     agent_tf = args.agent_token_file
     worker_dsn = args.worker_dsn or os.environ.get("PGCAGE_WORKER_DSN", "").strip() or None
+    prov_dir = _resolve_phantom_provenance_dir(args)
 
     svc = PhantomUiService(
         approver_dsn=appr_dsn,
@@ -3369,6 +3394,7 @@ def cmd_phantom_ui(args: argparse.Namespace) -> int:
             if (exec_dsn and (agent_tf or os.environ.get("PGCAGE_GRANT_TOKEN")))
             else None
         ),
+        provenance_dir=prov_dir,
     )
     use_tls = bool(args.tls_cert and args.tls_key)
     srv = create_phantom_ui_server(
@@ -4001,6 +4027,7 @@ def main(argv: list[str] | None = None) -> None:
     p5.add_argument("--token-file", help="mode-0600 agent grant token file (default: PGCAGE_GRANT_TOKEN)")
     p5.add_argument("--allow-k8s-secret-symlink", action="store_true")
     p5.add_argument("--tenant")
+    p5.add_argument("--provenance-dir", help="optional directory to record untrusted SQL previews for the Review UI")
     p5.add_argument("--max-line-bytes", type=int, default=65_536)
     p5.set_defaults(func=cmd_phantom_mcp)
 
@@ -4041,6 +4068,7 @@ def main(argv: list[str] | None = None) -> None:
     p7.add_argument("--worker-dsn", help="optional <prefix>_worker DSN for one-tap Approve & Apply")
     p7.add_argument("--exec-dsn", help="optional <prefix>_exec DSN to enable Undo proposal button")
     p7.add_argument("--agent-token-file", help="optional agent token file for Undo proposals")
+    p7.add_argument("--provenance-dir", help="optional directory containing untrusted SQL previews recorded by phantom run/mcp")
     p7.add_argument("--allow-k8s-secret-symlink", action="store_true")
     p7.add_argument("--host", default="127.0.0.1")
     p7.add_argument("--port", type=int, default=8766)

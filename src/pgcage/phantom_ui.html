@@ -330,6 +330,68 @@ h1 {
   font-size: 14px;
   font-weight: 600;
 }
+.sql-details {
+  margin: 8px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.sql-details > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 8px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  user-select: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sql-details > summary::-webkit-details-marker { display: none; }
+.sql-details > summary::before {
+  content: "\25B8";
+  display: inline-block;
+  transition: transform 0.12s ease;
+  color: var(--blue);
+}
+.sql-details[open] > summary::before {
+  transform: rotate(90deg);
+}
+.sql-details > summary:hover {
+  color: var(--text);
+}
+.sql-code {
+  margin: 0;
+  padding: 10px 11px;
+  border-top: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+  max-height: 280px;
+  overflow-y: auto;
+}
+.history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.history-diff {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.history-diff-err {
+  color: var(--red);
+  font-size: 12px;
+  padding: 6px 0;
+}
 </style>
 </head>
 <body>
@@ -378,6 +440,8 @@ h1 {
   let lastAppliedUndoUid = null;
   let busy = false;
   let lastStateSig = "";
+  const historyDraftCache = new Map();
+  const MAX_HISTORY_CACHE = 64;
 
   function formatMoneyCents(deltaCents) {
     const sign = deltaCents >= 0 ? "+" : "-";
@@ -530,6 +594,24 @@ h1 {
     return list;
   }
 
+  function renderSqlDetails(sqlText) {
+    if (typeof sqlText !== "string" || !sqlText.trim()) return null;
+    const details = el("details", "sql-details");
+    details.appendChild(el("summary", "", "View SQL (untrusted)"));
+    details.appendChild(el("pre", "sql-code", sqlText));
+    return details;
+  }
+
+  function cacheHistoryDraft(draftUid, draftObj) {
+    if (historyDraftCache.has(draftUid)) historyDraftCache.delete(draftUid);
+    historyDraftCache.set(draftUid, draftObj);
+    while (historyDraftCache.size > MAX_HISTORY_CACHE) {
+      const oldest = historyDraftCache.keys().next().value;
+      if (oldest === undefined) break;
+      historyDraftCache.delete(oldest);
+    }
+  }
+
   function renderPending() {
     const pane = document.getElementById("pendingPane");
     pane.textContent = "";
@@ -576,6 +658,11 @@ h1 {
         noteEl.appendChild(el("span", "agent-note-lbl", "Agent summary (untrusted)"));
         noteEl.appendChild(document.createTextNode(String(agentNote)));
         card.appendChild(noteEl);
+      }
+
+      const sqlToggle = renderSqlDetails(item.sql_preview || (item.args && item.args.sql_preview) || null);
+      if (sqlToggle) {
+        card.appendChild(sqlToggle);
       }
 
       const rows = (d.page && d.page.rows) || [];
@@ -727,14 +814,132 @@ h1 {
       if (h.applied_at) meta.appendChild(el("span", "muted", String(h.applied_at)));
       card.appendChild(meta);
 
+      const hSqlToggle = renderSqlDetails(h.sql_preview || null);
+      if (hSqlToggle) {
+        card.appendChild(hSqlToggle);
+      }
+
+      const hDraftUid = h.draft_uid ? String(h.draft_uid) : "";
+      const actionsRow = el("div", "history-actions");
+      const diffBox = el("div", "history-diff hidden");
+
+      if (hDraftUid) {
+        const diffBtn = el("button", "btn sm", "View Diff");
+        diffBtn.type = "button";
+        diffBtn.setAttribute("aria-expanded", "false");
+        let diffLoaded = false;
+        let diffOpen = false;
+
+        function populateHistoryDiff(draftObj) {
+          diffBox.textContent = "";
+          const tbls = draftObj.tables || [];
+          if (tbls.length > 0) {
+            const tblMeta = el("div", "meta-row");
+            for (const tbl of tbls) {
+              const s = (draftObj.summary && draftObj.summary[tbl]) || {};
+              tblMeta.appendChild(el("span", "pill", tbl + " (+" + (s.I || 0) + " ~" + (s.U || 0) + " -" + (s.D || 0) + ")"));
+            }
+            diffBox.appendChild(tblMeta);
+          }
+          const hRows = (draftObj.page && draftObj.page.rows) || [];
+          const hTotal = Number((draftObj.page && draftObj.page.total) || draftObj.row_count || h.row_count || hRows.length);
+          diffBox.appendChild(renderImpactStrip(hRows, hTotal));
+          const hDiffList = renderDiffRows(hRows);
+          diffBox.appendChild(hDiffList);
+          let hLoaded = hRows.length;
+          if (hTotal > hLoaded) {
+            const pager = el("div", "pager-row");
+            const countLbl = el("span", "muted", "Showing " + hLoaded + " of " + hTotal + " rows");
+            const moreBtn = el("button", "btn sm", "Load more rows");
+            moreBtn.type = "button";
+            moreBtn.addEventListener("click", async () => {
+              moreBtn.disabled = true;
+              try {
+                const next = await apiGet("/api/draft?draft_uid=" + encodeURIComponent(hDraftUid) + "&limit=50&offset=" + hLoaded);
+                const nextRows = (next.page && next.page.rows) || [];
+                for (const nr of nextRows) hDiffList.appendChild(makeDiffRowEl(nr));
+                hLoaded += nextRows.length;
+                countLbl.textContent = "Showing " + hLoaded + " of " + hTotal + " rows";
+                if (hLoaded >= hTotal || nextRows.length === 0) {
+                  moreBtn.remove();
+                } else {
+                  moreBtn.disabled = false;
+                }
+              } catch (err) {
+                showToast(String(err.message || err), true);
+                moreBtn.disabled = false;
+              }
+            });
+            pager.appendChild(countLbl);
+            pager.appendChild(moreBtn);
+            diffBox.appendChild(pager);
+          }
+        }
+
+        diffBtn.addEventListener("click", async () => {
+          if (diffOpen) {
+            diffOpen = false;
+            diffBox.classList.add("hidden");
+            diffBtn.textContent = "View Diff";
+            diffBtn.setAttribute("aria-expanded", "false");
+            return;
+          }
+          if (diffLoaded) {
+            diffOpen = true;
+            diffBox.classList.remove("hidden");
+            diffBtn.textContent = "Hide Diff";
+            diffBtn.setAttribute("aria-expanded", "true");
+            return;
+          }
+          const cached = historyDraftCache.get(hDraftUid);
+          if (cached) {
+            populateHistoryDiff(cached);
+            diffLoaded = true;
+            diffOpen = true;
+            diffBox.classList.remove("hidden");
+            diffBtn.textContent = "Hide Diff";
+            diffBtn.setAttribute("aria-expanded", "true");
+            return;
+          }
+          diffBtn.disabled = true;
+          diffBtn.textContent = "Loading diff…";
+          try {
+            const draftObj = await apiGet("/api/draft?draft_uid=" + encodeURIComponent(hDraftUid) + "&limit=50&offset=0");
+            cacheHistoryDraft(hDraftUid, draftObj);
+            populateHistoryDiff(draftObj);
+            diffLoaded = true;
+            diffOpen = true;
+            diffBox.classList.remove("hidden");
+            diffBtn.textContent = "Hide Diff";
+            diffBtn.setAttribute("aria-expanded", "true");
+          } catch (err) {
+            diffBox.textContent = "";
+            diffBox.appendChild(el("div", "history-diff-err", "Could not load masked diff: " + String(err.message || err)));
+            diffBox.classList.remove("hidden");
+            diffOpen = true;
+            diffBtn.textContent = "Hide Diff";
+            diffBtn.setAttribute("aria-expanded", "true");
+          } finally {
+            diffBtn.disabled = false;
+          }
+        });
+        actionsRow.appendChild(diffBtn);
+      }
+
       if (state.can_undo && !h.undone_by_action_uid) {
         const oneClick = Boolean(state.one_click_undo);
-        const undoBtn = el("button", "btn undo", oneClick ? "Undo Now (1-Click)" : "Propose Atomic Undo");
+        const undoBtn = el("button", "btn sm undo", oneClick ? "Undo Now (1-Click)" : "Propose Atomic Undo");
         undoBtn.type = "button";
         undoBtn.addEventListener("click", async () => {
           await triggerUndo(h.action_uid, undoBtn);
         });
-        card.appendChild(undoBtn);
+        actionsRow.appendChild(undoBtn);
+      }
+      if (actionsRow.childNodes.length > 0) {
+        card.appendChild(actionsRow);
+      }
+      if (hDraftUid) {
+        card.appendChild(diffBox);
       }
       pane.appendChild(card);
     }
@@ -796,8 +1001,8 @@ h1 {
     try {
       const next = await apiGet("/api/state");
       const sig = JSON.stringify({
-        p: (next.pending || []).map((x) => [x.action_uid, x.draft && x.draft.display_digest]),
-        h: (next.history || []).map((x) => [x.action_uid, x.undone_by_action_uid]),
+        p: (next.pending || []).map((x) => [x.action_uid, x.draft && x.draft.display_digest, Boolean(x.sql_preview)]),
+        h: (next.history || []).map((x) => [x.action_uid, x.draft_uid, x.undone_by_action_uid, Boolean(x.sql_preview)]),
         a: next.auto_apply,
         u: next.one_click_undo,
       });

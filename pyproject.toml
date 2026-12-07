@@ -61,6 +61,7 @@ path = "src/pgcage/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pgcage"]
+exclude = ["/benchmarks"]
 
 # The sdist is source, tests, docs and examples. CI workflow definitions stay in the repository only.
 [tool.hatch.build.targets.sdist]
