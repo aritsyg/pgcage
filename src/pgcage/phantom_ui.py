@@ -249,7 +249,7 @@ class PhantomUiService:
         if self._approver_token_loader is not None:
             return self._approver_token_loader()
         if self._approver_token_file is not None:
-            return load_grant_token(self._approver_token_file)
+            return load_grant_token(token_file=self._approver_token_file)
         if self._approver_token:
             return self._approver_token
         raise RuntimeError("approver grant token not configured")
@@ -258,7 +258,7 @@ class PhantomUiService:
         if self._agent_token_loader is not None:
             return self._agent_token_loader()
         if self._agent_token_file is not None:
-            return load_grant_token(self._agent_token_file)
+            return load_grant_token(token_file=self._agent_token_file)
         if self._agent_token:
             return self._agent_token
         raise RuntimeError("agent grant token not configured")

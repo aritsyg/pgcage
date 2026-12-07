@@ -568,3 +568,25 @@ def test_mcp_interactive_preview_and_race_sql_provenance_in_memory() -> None:
         finally:
             _drop_db_and_roles(pg, "ph_ui_memprov", env["roles"])
 
+
+def test_phantom_ui_service_loads_approver_and_agent_token_files(tmp_path: Path) -> None:
+    """Regression: PhantomUiService must call load_grant_token(token_file=...) with keyword arg."""
+    appr_tok = new_token()
+    agent_tok = new_token()
+    appr_file = tmp_path / "approver.token"
+    agent_file = tmp_path / "agent.token"
+    appr_file.write_text(appr_tok + "\n", encoding="utf-8")
+    agent_file.write_text(agent_tok + "\n", encoding="utf-8")
+    os.chmod(appr_file, 0o600)
+    os.chmod(agent_file, 0o600)
+
+    svc = PhantomUiService(
+        approver_dsn="postgresql://localhost/postgres",
+        approver_token_file=appr_file,
+        exec_dsn="postgresql://localhost/postgres",
+        agent_token_file=agent_file,
+    )
+    assert svc._get_approver_token() == appr_tok
+    assert svc._get_agent_token() == agent_tok
+
+
