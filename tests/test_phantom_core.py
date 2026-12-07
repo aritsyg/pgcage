@@ -2708,7 +2708,7 @@ tenant_column = "tenant_id"
         with pytest.raises(SpecError, match="invalid text tenant"):
             parse_spec_dict(tomllib.loads(bad_spec_txt))
 
-    # 2. Sol P1-4 + Neon P2-3: PG 17 preflight for phantom vs PG 16 for non-phantom; max_password_validity includes phantom logins
+    # 2. Sol P1-4 + Neon P2-3: PG 16+ preflight for both non-phantom and phantom; max_password_validity includes phantom logins
     non_ph_spec = parse_spec_dict(tomllib.loads("""
 spec = 1
 [cage]
@@ -2871,9 +2871,9 @@ masks = { secret = "redact" }
             pcat_utc = introspect_phantom_tables(c_utc, spec_a)
         assert pcat_la.digest_payload() == pcat_utc.digest_payload()
 
-        # Verify Sol P1-4 PG 17 preflight + install + check + Sol P1-5 SQL collision guard + Neon P2-2 uninstall!
+        # Verify PG 16+ preflight + install + check + Sol P1-5 SQL collision guard + Neon P2-2 uninstall!
         comp_a = compile_spec(spec_a, phantom_catalog=pcat_la)
-        assert "current_setting('server_version_num')::integer < 170000" in comp_a.full_install_sql
+        assert "current_setting('server_version_num')::integer < 160000" in comp_a.full_install_sql
         pw_a = LoginPasswords.generate(phantom_login_keys=("agent_a",))
         try:
             install_v5(dsn_a, comp_a, pw_a)

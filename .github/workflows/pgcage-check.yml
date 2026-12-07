@@ -218,3 +218,191 @@ jobs:
           test "$AUDIT_PASSED" = "true"
           test -s pgcage-check-report.json
           test -s pgcage-audit-report.json
+
+  phantom-pg16:
+    name: live phantom lifecycle + lock/check on PostgreSQL 16
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # Pinned by digest: official postgres:16.16 multi-platform index digest.
+        image: postgres:16.16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: pgcage_ci_test_password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Build the wheel and install it into a clean venv
+        run: |
+          set -euo pipefail
+          CI_HOME="$(mktemp -d "${RUNNER_TEMP:-/tmp}/pgcage-ci.XXXXXX")"
+          python3 -m venv "$CI_HOME/tools"
+          { printf 'uv==%s' "$UV_VERSION"; printf ' --hash=sha256:%s' $UV_WHEEL_SHA256; echo; } > "$CI_HOME/uv-requirements.txt"
+          "$CI_HOME/tools/bin/python" -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r "$CI_HOME/uv-requirements.txt"
+          mkdir "$CI_HOME/bin" && ln -s "$CI_HOME/tools/bin/uv" "$CI_HOME/bin/uv"
+          echo "CI_HOME=$CI_HOME" >> "$GITHUB_ENV"
+          echo "$CI_HOME/bin" >> "$GITHUB_PATH"
+          export PATH="$CI_HOME/bin:$PATH"
+          uv build --out-dir "$CI_HOME/dist"
+          python3 -m venv .ci-venv
+          .ci-venv/bin/python -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r action-requirements.txt
+          .ci-venv/bin/python -m pip install --quiet --disable-pip-version-check --no-deps "$CI_HOME"/dist/pgcage-*.whl
+          .ci-venv/bin/python -m pip check
+
+      - name: Live PostgreSQL 16 phantom draft -> 25P99 -> propose -> apply -> undo + lock/check
+        env:
+          PG_SUPER_DSN: postgresql://postgres:pgcage_ci_test_password@127.0.0.1:5432/postgres
+        run: |
+          set -euo pipefail
+          .ci-venv/bin/python - <<'PY'
+          import os, tomllib, psycopg
+          from psycopg.conninfo import conninfo_to_dict, make_conninfo
+          from pgcage.compiler import compile_spec
+          from pgcage.installer import LoginPasswords, install_v5, uninstall_v5
+          from pgcage.phantom_compiler import introspect_phantom_tables
+          from pgcage.phantom_runtime import PhantomApprover, PhantomClient, PhantomDraftSession, PhantomWorker
+          from pgcage.spec import parse_spec_dict
+          from pgcage.tokens import new_token, token_sha256
+          from pgcage.v5_manifest import capture_manifest_v7, check_manifest_v7
+
+          super_dsn = os.environ["PG_SUPER_DSN"]
+          def dsn(dbname="ph_pg16", user=None, password=None):
+              p = conninfo_to_dict(super_dsn)
+              p["dbname"] = dbname
+              if user is not None:
+                  p["user"] = user
+                  p["password"] = password or ""
+              return make_conninfo(**p)
+
+          with psycopg.connect(dsn("postgres"), autocommit=True) as c:
+              ver = int(c.execute("SELECT current_setting('server_version_num')::int4").fetchone()[0])
+              assert 160000 <= ver < 170000, f"expected PG 16, got {ver}"
+              c.execute("CREATE DATABASE ph_pg16")
+              c.execute("CREATE ROLE app_owner NOLOGIN")
+              c.execute("CREATE ROLE app_user LOGIN PASSWORD 'app_pw'")
+
+          db_dsn = dsn("ph_pg16")
+          with psycopg.connect(db_dsn, autocommit=True) as c:
+              c.execute("CREATE SCHEMA app AUTHORIZATION app_owner")
+              c.execute("""
+                  CREATE TABLE app.orders (
+                      id bigint PRIMARY KEY,
+                      tenant_id text NOT NULL,
+                      status text NOT NULL,
+                      email text
+                  )
+              """)
+              c.execute("ALTER TABLE app.orders OWNER TO app_owner")
+              c.execute("ALTER TABLE app.orders ENABLE ROW LEVEL SECURITY")
+              c.execute("INSERT INTO app.orders VALUES (1, 'acme', 'open', 'alice@example.com')")
+              c.execute("GRANT USAGE ON SCHEMA app TO app_user")
+              c.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON app.orders TO app_user")
+              c.execute("CREATE POLICY app_all ON app.orders FOR ALL TO app_user USING (true) WITH CHECK (true)")
+
+          spec = parse_spec_dict(tomllib.loads("""
+          spec = 1
+          [cage]
+          role_prefix = "ph16"
+          tenancy = "column"
+          tenant_type = "text"
+          [phantom]
+          enabled = true
+          topology = "self_hosted"
+          [phantom.logins.agent]
+          actor = "agent:pg16"
+          tenants = ["acme"]
+          tables = ["orders"]
+          [phantom.tables.orders]
+          schema = "app"
+          table = "orders"
+          owner = "app_owner"
+          pk = ["id"]
+          tenant_column = "tenant_id"
+          allow_ops = ["insert", "update", "delete"]
+          masks = { email = "email" }
+          """))
+
+          with psycopg.connect(db_dsn) as c:
+              pcat = introspect_phantom_tables(c, spec)
+          comp = compile_spec(spec, phantom_catalog=pcat)
+          pw = LoginPasswords.generate(phantom_login_keys=("agent",))
+          install_v5(db_dsn, comp, pw)
+          with psycopg.connect(db_dsn, autocommit=True) as c:
+              c.execute(comp.phantom_s4_sql)
+
+          # Verify lock + check pass on PG 16 (zero FAILs; honest PG16 compat WARN)
+          aud_dsn = dsn("ph_pg16", comp.roles.auditor, pw.auditor)
+          lock = capture_manifest_v7(aud_dsn, spec)
+          chk = check_manifest_v7(aud_dsn, lock, spec=spec)
+          assert chk.exit_code == 0, [(f.code, f.severity, f.message) for f in chk.findings]
+          assert any(f.code == "PHANTOM_PG16_COMPAT_NUANCES" for f in chk.findings)
+
+          # Normal app write commits cleanly via fast-path
+          with psycopg.connect(dsn("ph_pg16", "app_user", "app_pw"), autocommit=False) as c:
+              c.execute("INSERT INTO app.orders VALUES (2, 'acme', 'open', 'bob@example.com')")
+              c.commit()
+
+          # Mint agent + approver tokens
+          agent_tok, appr_tok = new_token(), new_token()
+          with psycopg.connect(dsn("ph_pg16", comp.roles.agent_issuer, pw.agent_issuer), autocommit=False) as c:
+              c.execute(
+                  "SELECT pgcage_api.mint_agent_grant_v1(%s, 'acme', 'agent:pg16', %s, 600, NULL, NULL, 'ci')",
+                  (token_sha256(agent_tok), ["verb:phantom_apply", "verb:phantom_undo"]),
+              )
+              c.commit()
+          with psycopg.connect(dsn("ph_pg16", comp.roles.approver_issuer, pw.approver_issuer), autocommit=False) as c:
+              c.execute(
+                  "SELECT pgcage_api.mint_approver_grant_v1(%s, 'acme', 'human:ci', %s, 600, 'ci')",
+                  (token_sha256(appr_tok), ["approve:phantom_apply", "approve:phantom_undo"]),
+              )
+              c.commit()
+
+          # Phantom draft -> preview (masked email) -> COMMIT refused 25P99
+          ph_dsn = dsn("ph_pg16", comp.roles.phantom_login_role("agent"), pw.phantom["agent"])
+          with PhantomDraftSession(ph_dsn, tenant="acme") as sess:
+              res = sess.execute("UPDATE app.orders SET status = 'shipped' WHERE id = 1")
+              assert res["ok"], res
+              prev = sess.preview()
+              assert prev["row_count"] == 1
+              assert prev["page"]["rows"][0]["after"]["email"] == "a***@example.com"
+              ref = sess.try_commit()
+              assert ref["refused"] and ref["sqlstate"] == "25P99", ref
+
+          # Propose -> approve -> apply -> undo
+          client = PhantomClient(dsn("ph_pg16", comp.roles.exec, pw.exec), agent_tok)
+          approver = PhantomApprover(dsn("ph_pg16", comp.roles.approver, pw.approver), appr_tok)
+          worker = PhantomWorker(dsn("ph_pg16", comp.roles.worker, pw.worker))
+
+          prop = client.propose(prev["envelope"], operation_id="ci-pg16-apply-1")
+          draft = approver.inspect_draft(prop["draft_uid"])
+          approver.decide(prop["action_uid"], "approve", expected_display_digest=draft["display_digest"], note="ok")
+          done = worker.run_once()
+          assert done and done["status"] == "APPLIED", done
+
+          with psycopg.connect(db_dsn, autocommit=True) as c:
+              assert c.execute("SELECT status FROM app.orders WHERE id = 1").fetchone()[0] == "shipped"
+
+          undo_prop = client.propose_undo(prop["action_uid"], reason="ci undo", operation_id="ci-pg16-undo-1")
+          u_draft = approver.inspect_draft(undo_prop["draft_uid"])
+          approver.decide(undo_prop["action_uid"], "approve", expected_display_digest=u_draft["display_digest"], note="ok")
+          u_done = worker.run_once()
+          assert u_done and u_done["status"] == "APPLIED", u_done
+
+          with psycopg.connect(db_dsn, autocommit=True) as c:
+              assert c.execute("SELECT status FROM app.orders WHERE id = 1").fetchone()[0] == "open"
+
+          uninstall_v5(db_dsn, spec, drop_roles=True, force=True)
+          print("PG 16 live phantom lifecycle + lock/check + undo PASSED!")
+          PY

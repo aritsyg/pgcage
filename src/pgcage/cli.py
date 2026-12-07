@@ -35,7 +35,7 @@ Operator & Runtime:
   pgcage reconcile         scan or resolve a RECONCILE_REQUIRED action via <prefix>_approver
   pgcage mcp               run the MCP JSON-RPC 2.0 stdio server (--descriptor or zero-table --spec)
 
-Uncommittable Layer (PostgreSQL 17+):
+Uncommittable Layer (PostgreSQL 16+; PG 15 SQL compat via pg_major=15):
   pgcage phantom up        provision speculative execution + Review UI (+ --claude .mcp.json wiring)
   pgcage phantom down      tear down Quickstart state, .mcp.json entry, and optional --uninstall
   pgcage phantom mcp       run the UNCOMMITTABLE MCP JSON-RPC 2.0 stdio server

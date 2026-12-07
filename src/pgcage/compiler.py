@@ -30,6 +30,7 @@ from . import __version__ as PGCAGE_VERSION
 from .phantom_compiler import (
     PhantomCatalog,
     infer_default_phantom_catalog,
+    phantom_pg_compat,
     render_phantom_actions_columns_ddl,
     render_phantom_owner_grants_sql,
     render_phantom_roles_sql,
@@ -670,10 +671,21 @@ def render_journal_separation_check(journal: JournalSpec, subjects: Iterable[str
     )
 
 
-def _as_schema_owner(stmt: str, pad: str) -> str:
+def _as_schema_owner(stmt: str, pad: str, *, pg_major: int | None = None) -> str:
     """plpgsql lines running `stmt` as the schema owner `v_sowner` (declare `v_temp boolean`): directly when the
     installer inherits it (a non-superuser database owner on CIS-hardened `public`, owned by `pg_database_owner`, which
     no one can SET to: W7 Neon DA-04), else through SET, acquiring a transient SET edge through ADMIN OPTION."""
+    if pg_major is not None and pg_major < 16:
+        lines = [
+            "IF pg_catalog.pg_has_role(current_user, v_sowner, 'USAGE') THEN",
+            f"  EXECUTE {_lit(stmt)};",
+            "ELSIF pg_catalog.pg_has_role(current_user, v_sowner, 'MEMBER') THEN",
+            "  EXECUTE pg_catalog.format('SET LOCAL ROLE %I', v_sowner);",
+            f"  EXECUTE {_lit(stmt)};",
+            "  RESET ROLE;",
+            "END IF;",
+        ]
+        return "".join(f"{pad}{ln}\n" for ln in lines)
     lines = [
         "IF pg_catalog.pg_has_role(current_user, v_sowner, 'USAGE') THEN",
         f"  EXECUTE {_lit(stmt)};",
@@ -1342,13 +1354,19 @@ class CompiledCage:
 
 
 def _build_roles_sql(spec: CageSpec, roles: V5RoleRegistry, *, installer_role: str | None = None,
-                     passwords: dict[str, str] | None = None) -> tuple[str, dict[str, Any]]:
+                     passwords: dict[str, str] | None = None,
+                     pg_major: int | None = None) -> tuple[str, dict[str, Any]]:
     """Emit `01_roles.sql` (zero passwords unless explicitly supplied for local install) + `roles.contract.json`."""
+    is_pg15 = pg_major is not None and pg_major < 16
     lines = [
         f"-- pgcage {PGCAGE_VERSION} · 01_roles.sql (10 fixed base roles + {len(roles.reader_roles)} per-binding reader roles)",
         f"-- role_prefix={spec.role_prefix!r} · spec_sha256={spec.spec_sha256}",
         "SELECT pg_catalog.set_config('search_path', 'pg_catalog, pg_temp', true);",
-        "SELECT pg_catalog.set_config('createrole_self_grant', '', true);",
+        *(
+            ["-- PostgreSQL 15 target: createrole_self_grant does not exist before PostgreSQL 16."]
+            if is_pg15
+            else ["SELECT pg_catalog.set_config('createrole_self_grant', '', true);"]
+        ),
         "",
     ]
     conn_limits = {
@@ -1387,21 +1405,32 @@ def _build_roles_sql(spec: CageSpec, roles: V5RoleRegistry, *, installer_role: s
         for k, v in settings.items():
             lines.append(f"ALTER ROLE {_q(r)} SET {k} = {_lit(v)};")
         if r == roles.exec:
-            lines.append(exec_transaction_timeout_sql(r))
+            if pg_major is None:
+                lines.append(exec_transaction_timeout_sql(r))
+            elif pg_major >= 17:
+                lines.append(f"ALTER ROLE {_q(r)} SET transaction_timeout = {_lit(EXEC_TRANSACTION_TIMEOUT)};")
         contract_roles[r] = {"login": True, "inherit": False, "bypassrls": False, "connection_limit": cl, "settings": settings}
     if spec.phantom_enabled:
         ph_role_lines, ph_contract_roles = render_phantom_roles_sql(
-            spec, roles, installer_role=installer_role, passwords=passwords,
+            spec, roles, installer_role=installer_role, passwords=passwords, pg_major=pg_major,
         )
         lines.extend(ph_role_lines)
         contract_roles.update(ph_contract_roles)
     if installer_role:
         lines.append("")
-        lines.append("-- Grant ADMIN-only custody to the migration/install role (INHERIT FALSE, SET FALSE; Opus F1):")
-        for r in roles.all:
+        if is_pg15:
             lines.append(
-                f"GRANT {_q(r)} TO {_q(installer_role)} WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;"
+                "-- PostgreSQL 15 compatibility: WITH ADMIN OPTION granted (PG 15 lacks WITH INHERIT FALSE, SET FALSE; "
+                "upgrade to PostgreSQL 16+ for split-custody membership isolation)."
             )
+            for r in roles.all:
+                lines.append(f"GRANT {_q(r)} TO {_q(installer_role)} WITH ADMIN OPTION;")
+        else:
+            lines.append("-- Grant ADMIN-only custody to the migration/install role (INHERIT FALSE, SET FALSE; Opus F1):")
+            for r in roles.all:
+                lines.append(
+                    f"GRANT {_q(r)} TO {_q(installer_role)} WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;"
+                )
     contract = {
         "format": "pgcage.roles_contract/v1",
         "pgcage_version": PGCAGE_VERSION,
@@ -6594,12 +6623,26 @@ def compile_spec(
     role_creator: str | None = None,
     passwords: dict[str, str] | None = None,
     spec_rev: int = 1,
+    pg_major: int | None = None,
 ) -> CompiledCage:
     """Compile a validated `CageSpec` into deterministic, reviewable PostgreSQL SQL (GD-01..GD-07)."""
     if owner_mode not in ("set_role", "external"):
         raise SpecError(f"owner_mode must be 'set_role' or 'external' (got {owner_mode!r})")
     roles = V5RoleRegistry.from_spec(spec)
     ph_enabled = spec.phantom_enabled
+    compat = phantom_pg_compat(pg_major) if pg_major is not None else None
+    is_pg15 = compat is not None and not compat.has_role_membership_options
+    if is_pg15:
+        if not ph_enabled:
+            raise SpecError(
+                "non-phantom governance specs require PostgreSQL 16+ (role membership INHERIT/SET options); "
+                "pg_major=15 is supported only for [phantom] compatibility compilation"
+            )
+        if external_roles:
+            raise SpecError(
+                "external_roles=True requires PostgreSQL 16+ (pg_auth_members.inherit_option/set_option); "
+                "not supported with pg_major=15"
+            )
     if ph_enabled and owner_mode == "external":
         raise SpecError(
             "owner_mode = 'external' is not supported for [phantom] specs in V1; use owner_mode = 'set_role'"
@@ -6638,10 +6681,14 @@ def compile_spec(
     )
     coord_key = advisory_lock_key(spec.role_prefix)
 
-    roles_sql, roles_contract = _build_roles_sql(spec, roles, installer_role=installer_role, passwords=passwords)
+    roles_sql, roles_contract = _build_roles_sql(
+        spec, roles, installer_role=installer_role, passwords=passwords, pg_major=pg_major,
+    )
     owner_grants_sql = _build_owner_grants_sql(spec, roles)
-    phantom_owner_grants_sql = render_phantom_owner_grants_sql(spec, roles, pcat) if pcat is not None else {}
-    phantom_s4_sql = render_phantom_s4_hardening_sql(spec, roles) if ph_enabled else ""
+    phantom_owner_grants_sql = (
+        render_phantom_owner_grants_sql(spec, roles, pcat, pg_major=pg_major) if pcat is not None else {}
+    )
+    phantom_s4_sql = render_phantom_s4_hardening_sql(spec, roles, pg_major=pg_major) if ph_enabled else ""
 
     # Render all routines first so we can compute compiled_sha256 & full routine_meta deterministically!
     all_digests: dict[str, str] = {}
@@ -6695,6 +6742,7 @@ def compile_spec(
             coord_preamble_sql=_coord_preamble(spec),
             action_grants_revoked_sql=_action_grants_revoked_sql(spec, "v_a.id", "v_a.grant_sha256"),
             meta_out=all_meta,
+            pg_major=pg_major,
         )
         merge(ph_dig)
 
@@ -6754,25 +6802,27 @@ def compile_spec(
     compiled_sha256 = hashlib.sha256(compiled_payload.encode("utf-8")).hexdigest()
 
     # Build 03_schema.sql
+    min_ver_num = compat.min_server_version_num if compat is not None else 160000
+    min_ver_major = min_ver_num // 10000
     s: list[str] = [
         f"-- pgcage {PGCAGE_VERSION} · 03_schema.sql (engine schema v{ENGINE_SCHEMA_VERSION})",
         f"-- spec_sha256={spec.spec_sha256} · compiled_sha256={compiled_sha256}",
         f"-- posture={'admin_only' if external_roles else 'createrole'} · owner_mode={owner_mode}",
         "SELECT pg_catalog.set_config('search_path', 'pg_catalog, pg_temp', true);",
-        "SELECT pg_catalog.set_config('createrole_self_grant', '', true);",
+        *(
+            ["-- PostgreSQL 15 target: createrole_self_grant does not exist before PostgreSQL 16."]
+            if is_pg15
+            else ["SELECT pg_catalog.set_config('createrole_self_grant', '', true);"]
+        ),
         "SELECT pg_catalog.set_config('lock_timeout', '5s', true);",
         "SELECT pg_catalog.set_config('standard_conforming_strings', 'on', true);",
         "",
-        "-- 1. Preflight (PG 16+, pristine roles & memberships in external-roles mode, target existence)",
+        f"-- 1. Preflight (PG {min_ver_major}+, pristine roles & memberships in external-roles mode, target existence)",
         "DO $preflight$",
         "DECLARE v_r text; v_cnt integer; v_db oid; v_rel oid; v_nsp oid; v_bad text;",
         "BEGIN",
-        "  IF pg_catalog.current_setting('server_version_num')::integer < "
-        + ("170000" if spec.phantom_enabled else "160000")
-        + " THEN",
-        "    RAISE EXCEPTION '"
-        + ("pgcage [phantom] requires PostgreSQL 17+" if spec.phantom_enabled else "pgcage requires PostgreSQL 16+")
-        + "' USING ERRCODE = '0A000';",
+        f"  IF pg_catalog.current_setting('server_version_num')::integer < {min_ver_num} THEN",
+        f"    RAISE EXCEPTION 'pgcage{' [phantom]' if spec.phantom_enabled else ''} requires PostgreSQL {min_ver_major}+' USING ERRCODE = '0A000';",
         "  END IF;",
         "  IF EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname IN ('pgcage', 'pgcage_api', 'agent_api')) THEN",
         "    RAISE EXCEPTION 'pgcage schemas already exist; use pgcage migrate or pgcage upgrade' USING ERRCODE = '42P06';",
@@ -6876,25 +6926,38 @@ def compile_spec(
     )
     if set_targets:
         tgt_arr = "ARRAY[" + ", ".join(_lit(r) for r in set_targets) + "]::text[]"
-        s.extend([
-            "  PERFORM pg_catalog.set_config('pgcage.transient_owner_set', '[]', true);",
-            f"  FOREACH v_r IN ARRAY {tgt_arr} LOOP",
-            "    IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = v_r) THEN",
-            "      RAISE EXCEPTION 'MISSING_OWNER_ROLE:%', v_r USING ERRCODE = '42704';",
-            "    END IF;",
-            "    IF NOT pg_catalog.pg_has_role(current_user, v_r, 'SET') THEN",
-            "      IF pg_catalog.pg_has_role(current_user, v_r, 'MEMBER WITH ADMIN OPTION') THEN",
-            "        EXECUTE pg_catalog.format('GRANT %I TO CURRENT_USER WITH INHERIT FALSE, SET TRUE GRANTED BY CURRENT_USER', v_r);",
-            "        PERFORM pg_catalog.set_config('pgcage.transient_owner_set',",
-            "          (pg_catalog.current_setting('pgcage.transient_owner_set')::pg_catalog.jsonb || pg_catalog.to_jsonb(v_r))::pg_catalog.text, true);",
-            "      ELSE",
-            "        RAISE EXCEPTION 'INSTALLER_CANNOT_SET_OWNER:%', v_r USING ERRCODE = '42501',",
-            "          HINT = 'grant the installer SET (or ADMIN OPTION) on this owner role, or use --owner-mode external';",
-            "      END IF;",
-            "    END IF;",
-            "  END LOOP;",
-        ])
-        if journal_binding:
+        if is_pg15:
+            s.extend([
+                f"  FOREACH v_r IN ARRAY {tgt_arr} LOOP",
+                "    IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = v_r) THEN",
+                "      RAISE EXCEPTION 'MISSING_OWNER_ROLE:%', v_r USING ERRCODE = '42704';",
+                "    END IF;",
+                "    IF NOT pg_catalog.pg_has_role(current_user, v_r, 'MEMBER') THEN",
+                "      RAISE EXCEPTION 'INSTALLER_CANNOT_SET_OWNER:%', v_r USING ERRCODE = '42501',",
+                "        HINT = 'grant the installer membership on this owner role (or run as superuser on PostgreSQL 15)';",
+                "    END IF;",
+                "  END LOOP;",
+            ])
+        else:
+            s.extend([
+                "  PERFORM pg_catalog.set_config('pgcage.transient_owner_set', '[]', true);",
+                f"  FOREACH v_r IN ARRAY {tgt_arr} LOOP",
+                "    IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = v_r) THEN",
+                "      RAISE EXCEPTION 'MISSING_OWNER_ROLE:%', v_r USING ERRCODE = '42704';",
+                "    END IF;",
+                "    IF NOT pg_catalog.pg_has_role(current_user, v_r, 'SET') THEN",
+                "      IF pg_catalog.pg_has_role(current_user, v_r, 'MEMBER WITH ADMIN OPTION') THEN",
+                "        EXECUTE pg_catalog.format('GRANT %I TO CURRENT_USER WITH INHERIT FALSE, SET TRUE GRANTED BY CURRENT_USER', v_r);",
+                "        PERFORM pg_catalog.set_config('pgcage.transient_owner_set',",
+                "          (pg_catalog.current_setting('pgcage.transient_owner_set')::pg_catalog.jsonb || pg_catalog.to_jsonb(v_r))::pg_catalog.text, true);",
+                "      ELSE",
+                "        RAISE EXCEPTION 'INSTALLER_CANNOT_SET_OWNER:%', v_r USING ERRCODE = '42501',",
+                "          HINT = 'grant the installer SET (or ADMIN OPTION) on this owner role, or use --owner-mode external';",
+                "      END IF;",
+                "    END IF;",
+                "  END LOOP;",
+            ])
+        if journal_binding and not is_pg15:
             # W4 (Fable F-C1 / Neon A-04): the journal schema's owner (resolved from the catalog; never the built-in
             # pg_database_owner, whose membership cannot be granted) issues the cage owner's USAGE grant/revoke: take a
             # transient SET edge through ADMIN OPTION too, revoked with the others at finalize.
@@ -6912,8 +6975,9 @@ def compile_spec(
     s.append("END $preflight$;")
     s.append("")
 
-    # Transient SET edges on definers (works for both CREATEROLE and ADMIN-only installer, Opus F1!)
-    s.append(render_transient_set_edges(_role_list_sql(roles.definers)))
+    # Transient SET edges on definers (PG 16+ ADMIN-only installer; PG 15 has no WITH INHERIT/SET/GRANTED BY)
+    if not is_pg15:
+        s.append(render_transient_set_edges(_role_list_sql(roles.definers)))
     s.append(f"CREATE SCHEMA pgcage AUTHORIZATION {_q(roles.owner)};")
     s.append(f"CREATE SCHEMA pgcage_api AUTHORIZATION {_q(roles.owner)};")
     s.append(f"CREATE SCHEMA agent_api AUTHORIZATION {_q(roles.owner)};")
@@ -7413,7 +7477,7 @@ def compile_spec(
                         f"    SELECT pg_catalog.pg_get_userbyid(n.nspowner) INTO v_sowner\n"
                         f"      FROM pg_catalog.pg_namespace n WHERE n.nspname = {_lit(target_nsp)};\n"
                         f"    IF v_sowner IS NOT NULL THEN\n"
-                        + _as_schema_owner(f"GRANT USAGE ON SCHEMA {_q(target_nsp)} TO {_q(target_r)}", "      ")
+                        + _as_schema_owner(f"GRANT USAGE ON SCHEMA {_q(target_nsp)} TO {_q(target_r)}", "      ", pg_major=pg_major)
                         + "    END IF;\n"
                         "  END IF;\n"
                         f"  IF NOT pg_catalog.has_schema_privilege({_lit(target_r)}, {_lit(target_nsp)}, 'USAGE') THEN\n"
@@ -7453,7 +7517,8 @@ def compile_spec(
         ph_api_creators = [roles.phantom_fn, roles.applier_fn] + ([roles.phantom_reaper_role] if roles.phantom_reaper else [])
         s.append(f"REVOKE CREATE ON SCHEMA pgcage_api FROM {', '.join(_q(r) for r in ph_api_creators)};")
     s.append("RESET ROLE;")
-    s.append(render_transient_set_revoke())
+    if not is_pg15:
+        s.append(render_transient_set_revoke())
 
     # W4 (Neon B-P1-3): CIS-hardened databases revoke TEMPORARY from PUBLIC; `pgcage check` (auditor) builds its
     # canonical invariant-view deparse in TEMP views, so grant the auditor TEMPORARY when the installer can.
