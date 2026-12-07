@@ -266,6 +266,8 @@ class JwksKeyStore:
             parsed = urllib.parse.urlparse(jwks_uri)
             if parsed.scheme != "https" or not parsed.netloc:
                 raise ValueError("jwks_uri must be a valid https:// URL")
+            if parsed.username or parsed.password:
+                raise ValueError("jwks_uri must not contain embedded credentials")
         self._static_keys: list[dict[str, Any]] = [dict(k) for k in (keys or ())]
         self._jwks_uri = jwks_uri
         self._cache_ttl = max(1, int(cache_ttl_seconds))
@@ -277,10 +279,17 @@ class JwksKeyStore:
         self._fetched_at: float = 0.0
 
     def _default_fetch(self, uri: str) -> dict[str, Any]:
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req: Any, fp: Any, code: Any, msg: Any, headers: Any, newurl: Any) -> Any:
+                raise JwtVerificationError(f"HTTP redirects are disabled for JWKS fetch (status {code})")
+
         req = urllib.request.Request(uri, headers={"Accept": "application/json"}, method="GET")
         ctx = ssl.create_default_context()
-        with urllib.request.urlopen(req, timeout=self._timeout, context=ctx) as resp:  # noqa: S310 - scheme validated https
-            body = resp.read(262_144)
+        opener = urllib.request.build_opener(_NoRedirect(), urllib.request.HTTPSHandler(context=ctx))
+        with opener.open(req, timeout=self._timeout) as resp:  # noqa: S310 - scheme validated https, redirects disabled
+            body = resp.read(262_145)
+        if len(body) > 262_144:
+            raise JwtVerificationError("JWKS response exceeded maximum size (256 KiB)")
         parsed = _strict_json_loads(body, "JWKS")
         return parsed
 

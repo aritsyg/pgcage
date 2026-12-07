@@ -150,7 +150,10 @@ jobs:
                   f"{info}/licenses/LICENSE",
               ):
                   assert req in names, f"missing from wheel: {req}"
-              assert not any(n.startswith(("tests/", ".github/", ".forgejo/")) or "__pycache__" in n for n in names)
+              assert not any(
+                  n.startswith(("tests/", "benchmarks/", ".github/", ".forgejo/")) or "__pycache__" in n
+                  for n in names
+              )
               metadata = whl.read(f"{info}/METADATA").decode("utf-8")
               assert f"\nVersion: {pgcage.__version__}\n" in metadata
               assert "\nLicense-Expression: Apache-2.0\n" in metadata
