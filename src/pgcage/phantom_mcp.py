@@ -26,9 +26,11 @@ from .mcp_server import DEFAULT_MAX_LINE_BYTES, JsonRpcError, McpStdioServer, lo
 from .phantom_runtime import (
     PhantomClient,
     PhantomDraftSession,
+    PhantomSqlProvenanceStore,
     _extract_pgcage_code,
     _sanitize_nonfinite,
     classify_sql_tx_control,
+    format_sql_preview,
     race_compare,
 )
 from .v5_runtime import CommitOutcomeUnknown
@@ -95,6 +97,8 @@ class PhantomMcpServer(McpStdioServer):
         require_initialize: bool = True,
         require_initialized_notification: bool = True,
         strict_initialize_params: bool = True,
+        provenance_store: PhantomSqlProvenanceStore | None = None,
+        provenance_dir: str | Path | None = None,
     ) -> None:
         super().__init__(
             max_line_bytes=max_line_bytes,
@@ -110,9 +114,14 @@ class PhantomMcpServer(McpStdioServer):
         self._token_file = Path(token_file) if token_file is not None else None
         self._token_loader = token_loader
         self._session: PhantomDraftSession | None = None
-        self._client = PhantomClient(exec_dsn)
+        self._client = PhantomClient(
+            exec_dsn,
+            provenance_store=provenance_store,
+            provenance_dir=provenance_dir,
+        )
         # Server-side envelope vault: ref -> (envelope, byte_size, (session_id, tx_gen) | None)
         self._envelopes: OrderedDict[str, tuple[dict[str, Any], int, tuple[str, int] | None]] = OrderedDict()
+        self._envelope_sql: dict[str, str] = {}
         self._envelope_bytes: int = 0
 
     def _instructions(self) -> str:
@@ -152,7 +161,13 @@ class PhantomMcpServer(McpStdioServer):
             self._session.open()
         return self._session
 
-    def _stash_envelope(self, envelope: dict[str, Any], *, tx_key: tuple[str, int] | None) -> str:
+    def _stash_envelope(
+        self,
+        envelope: dict[str, Any],
+        *,
+        tx_key: tuple[str, int] | None,
+        sql_text: str | None = None,
+    ) -> str:
         size = len(json.dumps(envelope, separators=(",", ":"), allow_nan=False).encode("utf-8"))
         if size > _MAX_ENVELOPE_TOTAL_BYTES:
             raise JsonRpcError(-32603, "draft envelope exceeds server memory limit")
@@ -161,9 +176,14 @@ class PhantomMcpServer(McpStdioServer):
             self._envelopes
             and (len(self._envelopes) >= _MAX_STORED_ENVELOPES or self._envelope_bytes + size > _MAX_ENVELOPE_TOTAL_BYTES)
         ):
-            _, (_old_env, old_sz, _old_key) = self._envelopes.popitem(last=False)
+            old_ref, (_old_env, old_sz, _old_key) = self._envelopes.popitem(last=False)
+            self._envelope_sql.pop(old_ref, None)
             self._envelope_bytes -= old_sz
         self._envelopes[ref] = (envelope, size, tx_key)
+        if isinstance(sql_text, str):
+            bounded_sql = format_sql_preview(sql_text)
+            if bounded_sql:
+                self._envelope_sql[ref] = bounded_sql
         self._envelope_bytes += size
         return ref
 
@@ -173,6 +193,7 @@ class PhantomMcpServer(McpStdioServer):
             if tkey is not None and (only_tx_key is None or tkey == only_tx_key)
         ]:
             _, sz, _ = self._envelopes.pop(k)
+            self._envelope_sql.pop(k, None)
             self._envelope_bytes -= sz
 
     def close(self) -> None:
@@ -180,6 +201,7 @@ class PhantomMcpServer(McpStdioServer):
             self._session.close()
             self._session = None
         self._envelopes.clear()
+        self._envelope_sql.clear()
         self._envelope_bytes = 0
 
     def _tools_list(self) -> list[dict[str, Any]]:
@@ -442,7 +464,7 @@ class PhantomMcpServer(McpStdioServer):
             envelope = prev.get("envelope")
             if not isinstance(envelope, dict):
                 raise JsonRpcError(-32603, "preview missing signed envelope")
-            draft_ref = self._stash_envelope(envelope, tx_key=None)
+            draft_ref = self._stash_envelope(envelope, tx_key=None, sql_text=sess.sql_preview())
         finally:
             sess.close()
 
@@ -511,7 +533,11 @@ class PhantomMcpServer(McpStdioServer):
         envelope = prev.get("envelope")
         if not isinstance(envelope, dict):
             raise JsonRpcError(-32603, "preview missing signed envelope")
-        draft_ref = self._stash_envelope(envelope, tx_key=(sess.session_id, sess.tx_gen))
+        draft_ref = self._stash_envelope(
+            envelope,
+            tx_key=(sess.session_id, sess.tx_gen),
+            sql_text=sess.sql_preview(),
+        )
         # Strip signed envelope so it stays in server memory
         safe_view = {
             "ok": True,
@@ -541,6 +567,7 @@ class PhantomMcpServer(McpStdioServer):
             raise JsonRpcError(-32602, "summary must be a string up to 256 characters")
         envelope: dict[str, Any] | None = None
         entry_tx_key: tuple[str, int] | None = None
+        entry_sql: str | None = None
         if draft_ref is not None:
             entry = self._envelopes.get(draft_ref)
             if entry is None:
@@ -550,18 +577,21 @@ class PhantomMcpServer(McpStdioServer):
                     structured=structured,
                 )
             envelope, _sz, entry_tx_key = entry
+            entry_sql = self._envelope_sql.get(draft_ref)
         else:
             sess = self._ensure_session()
             entry_tx_key = (sess.session_id, sess.tx_gen)
+            entry_sql = sess.sql_preview() or None
             prev = sess.preview(limit=1, offset=0)
             envelope = prev.get("envelope")
             if not isinstance(envelope, dict):
                 return _tool_result({"ok": False, "error": "PHANTOM_EMPTY_DIFF"}, is_error=True, structured=structured)
 
         tok = self._resolve_token()
-        res = self._client.propose(tok, envelope, operation_id=op_id, summary=summary)
+        res = self._client.propose(tok, envelope, operation_id=op_id, summary=summary, sql_text=entry_sql)
         if draft_ref is not None:
             popped = self._envelopes.pop(draft_ref, None)
+            self._envelope_sql.pop(draft_ref, None)
             if popped is not None:
                 self._envelope_bytes -= popped[1]
         # Sol P1-8 + P2-01: ONLY roll back active session if this draft came from its exact (session_id, tx_gen)!
@@ -639,7 +669,7 @@ class PhantomMcpServer(McpStdioServer):
             )[0]
             env = one.pop("envelope", None)
             if one.get("ok") and isinstance(env, dict):
-                one["draft_ref"] = self._stash_envelope(env, tx_key=None)
+                one["draft_ref"] = self._stash_envelope(env, tx_key=None, sql_text=sq)
             safe_results.append(one)
         return _tool_result({"ok": True, "variants": safe_results}, structured=structured)
 
