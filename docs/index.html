@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>pgcage — AI Agent Blast-Radius Audit Across 15 Real Open-Source Postgres Startups</title>
+  <meta name="description" content="Empirical audit of 15 open-source PostgreSQL startups (322k+ GitHub stars, 718 tables): 98.5% of tables have zero RLS and a single 1-row DELETE silently cascades across up to 84 tables." />
+  <style>
+    :root {
+      --bg: #07090f;
+      --surface: #0e131f;
+      --surface-2: #141c2d;
+      --border: #222d45;
+      --border-hi: #34456a;
+      --text: #eef2ff;
+      --muted: #93a3c0;
+      --dim: #647491;
+      --accent: #38bdf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --red-bg: rgba(248, 113, 113, 0.12);
+      --green-bg: rgba(52, 211, 153, 0.12);
+      --amber-bg: rgba(251, 191, 36, 0.12);
+      --accent-bg: rgba(56, 189, 248, 0.12);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+
+    /* Nav */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(7, 9, 15, 0.86);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 60px;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+      color: var(--text);
+      letter-spacing: -0.02em;
+    }
+    .brand-badge {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--green-bg);
+      color: var(--green);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+    .btn-gh {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-hi);
+      color: var(--text) !important;
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .btn-gh:hover { border-color: var(--accent); }
+
+    /* Hero */
+    .hero {
+      padding: 58px 0 36px;
+      border-bottom: 1px solid var(--border);
+      background: radial-gradient(900px 420px at 50% -60px, rgba(56, 189, 248, 0.12), transparent 65%);
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--accent);
+      background: var(--accent-bg);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      padding: 4px 11px;
+      border-radius: 999px;
+      margin-bottom: 18px;
+    }
+    h1 {
+      margin: 0 0 16px;
+      font-size: clamp(30px, 4.4vw, 50px);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      max-width: 920px;
+    }
+    .hero-sub {
+      margin: 0 0 28px;
+      font-size: 17px;
+      color: var(--muted);
+      max-width: 820px;
+    }
+    .hero-sub strong { color: var(--text); }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 26px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 18px 16px;
+    }
+    .kpi-num {
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+      margin-bottom: 6px;
+    }
+    .kpi-num.red { color: var(--red); }
+    .kpi-num.amber { color: var(--amber); }
+    .kpi-num.green { color: var(--green); }
+    .kpi-num.blue { color: var(--accent); }
+    .kpi-lbl { font-size: 13px; color: var(--muted); }
+    .kpi-sub { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-top: 4px; }
+
+    /* Sections */
+    section { padding: 48px 0; border-bottom: 1px solid var(--border); }
+    h2 {
+      margin: 0 0 10px;
+      font-size: clamp(22px, 2.8vw, 30px);
+      letter-spacing: -0.025em;
+    }
+    .sec-lead {
+      margin: 0 0 24px;
+      color: var(--muted);
+      font-size: 15.5px;
+      max-width: 820px;
+    }
+
+    /* Interactive Table */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .search {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 13px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      width: 280px;
+      outline: none;
+    }
+    .search:focus { border-color: var(--accent); }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .pill.active, .pill:hover {
+      border-color: var(--accent);
+      color: var(--text);
+      background: var(--surface-2);
+    }
+
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      min-width: 860px;
+    }
+    th {
+      text-align: left;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--dim);
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(20, 28, 45, 0.55);
+      white-space: nowrap;
+    }
+    td {
+      padding: 11px 10px;
+      border-bottom: 1px solid rgba(34, 45, 69, 0.55);
+      vertical-align: middle;
+    }
+    tr.app-row { cursor: pointer; transition: background 0.12s; }
+    tr.app-row:hover { background: rgba(56, 189, 248, 0.06); }
+    tr.app-row.open { background: rgba(56, 189, 248, 0.09); }
+    .app-name { font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+    .app-cat { font-size: 11.5px; color: var(--dim); margin-top: 2px; }
+    .mono { font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+    .tag {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .tag-red { background: var(--red-bg); color: var(--red); border: 1px solid rgba(248,113,113,0.3); }
+    .tag-amber { background: var(--amber-bg); color: var(--amber); border: 1px solid rgba(251,191,36,0.3); }
+    .tag-green { background: var(--green-bg); color: var(--green); border: 1px solid rgba(52,211,153,0.3); }
+    .bar-wrap { width: 120px; height: 7px; background: #1a2338; border-radius: 99px; overflow: hidden; margin-top: 5px; }
+    .bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #f59e0b, #ef4444); }
+
+    /* Expandable Cascade Inspector */
+    tr.detail-row td {
+      background: #0a0f1a;
+      padding: 18px 20px 20px;
+      border-bottom: 1px solid var(--border-hi);
+    }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 18px;
+    }
+    .hop-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .hop-title {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    .chip-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .chip {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+      padding: 2px 7px;
+      border-radius: 5px;
+    }
+    .chip.pii { border-color: rgba(251,191,36,0.35); color: var(--amber); background: rgba(251,191,36,0.08); }
+
+    /* Papermark Live Proof */
+    .split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .card.bad { border-color: rgba(248, 113, 113, 0.35); }
+    .card.good { border-color: rgba(52, 211, 153, 0.35); }
+    .card h3 { margin: 0 0 10px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+    pre.sql {
+      background: #05070c;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: #e2e8f0;
+      overflow-x: auto;
+      margin: 10px 0 14px;
+    }
+    .proof-list { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+    .proof-list li { margin-bottom: 7px; }
+    .proof-list strong { color: var(--text); }
+    .shot-frame {
+      background: #05070c;
+      border: 1px solid var(--border-hi);
+      border-radius: 12px;
+      overflow: hidden;
+      margin-top: 18px;
+    }
+    .shot-cap {
+      padding: 10px 16px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .shot-frame img { width: 100%; display: block; }
+
+    /* Comparison matrix */
+    .cmp-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .cmp-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .cmp-card.win {
+      border-color: rgba(52, 211, 153, 0.55);
+      background: linear-gradient(180deg, rgba(52, 211, 153, 0.08), var(--surface) 45%);
+    }
+    .cmp-card h3 { margin: 0 0 6px; font-size: 15px; }
+    .cmp-sub { font-size: 12px; color: var(--dim); margin-bottom: 12px; font-family: var(--mono); }
+    .cmp-card ul { margin: 0; padding-left: 16px; font-size: 13.5px; color: var(--muted); }
+    .cmp-card li { margin-bottom: 7px; }
+
+    /* Command box */
+    .cmd-box {
+      background: #05070c;
+      border: 1px solid var(--border-hi);
+      border-radius: 12px;
+      padding: 18px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .cmd-box code {
+      font-family: var(--mono);
+      font-size: 13.5px;
+      color: #a7f3d0;
+      word-break: break-all;
+    }
+    .copy-btn {
+      background: var(--accent);
+      color: #04131c;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 16px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .copy-btn:hover { opacity: 0.92; }
+
+    footer {
+      padding: 34px 0 48px;
+      font-size: 13px;
+      color: var(--dim);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    @media (max-width: 880px) {
+      .kpis, .cmp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .split, .detail-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 540px) {
+      .kpis, .cmp-grid { grid-template-columns: 1fr; }
+      .nav-links a:not(.btn-gh) { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <div class="brand">
+        <span>pgcage</span>
+        <span class="brand-badge">Apache-2.0 · PG 15–18</span>
+      </div>
+      <div class="nav-links">
+        <a href="#dataset">15-Startup Audit</a>
+        <a href="#live-proof">Live Papermark Proof</a>
+        <a href="#why">Why In-DB</a>
+        <a href="https://github.com/aritsyg/pgcage/blob/main/docs/ecosystem-blast-radius-report.md">Full Report</a>
+        <a class="btn-gh" href="https://github.com/aritsyg/pgcage">GitHub →</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div class="wrap">
+        <div class="eyebrow">EMPIRICAL POSTGRES AI SAFETY REPORT · DEC 2026</div>
+        <h1>1-line SQL writes silently wipe up to 84 tables in real Postgres startups.</h1>
+        <p class="hero-sub">
+          We strictly replayed <strong>15 famous open-source PostgreSQL startups</strong> (322,405 combined GitHub stars, 718 tables) from unmodified upstream migrations on PostgreSQL 18.7 and audited every schema live with <strong>pgcage</strong> (zero writes, <code>xid_assigned=false</code>).
+          SQL proxies only read SQL text — they cannot see multi-hop <code>ON DELETE CASCADE</code> blasts, <code>SET NULL</code> mutations, or missing Row-Level Security inside the database.
+        </p>
+
+        <div class="kpis">
+          <div class="kpi">
+            <div class="kpi-num red">98.5%</div>
+            <div class="kpi-lbl">Real production tables with <strong>0 RLS</strong></div>
+            <div class="kpi-sub">707/718 tables · 13/15 startups have zero RLS</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-num amber">84 / 99</div>
+            <div class="kpi-lbl">Max tables wiped by <strong>1-row DELETE</strong></div>
+            <div class="kpi-sub">Langfuse public.organizations (84.8%, 3 hops)</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-num blue">733</div>
+            <div class="kpi-lbl"><code>ON DELETE CASCADE</code> edges</div>
+            <div class="kpi-sub">8/15 startups wipe 20–84 tables in 1 row</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-num green">33.9–132.2 ms</div>
+            <div class="kpi-lbl">Live <code>pgcage audit</code> runtime</div>
+            <div class="kpi-sub">100% read-only · xid_assigned = false · 168 PII cols</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <section id="dataset">
+      <div class="wrap">
+        <h2>Interactive 15-Startup Blast-Radius Explorer</h2>
+        <p class="sec-lead">
+          Every row below was strictly replayed with <code>psql -v ON_ERROR_STOP=1</code> against pinned upstream GitHub commits on PostgreSQL 18.7.
+          <strong>Click any startup</strong> to inspect its exact Hop-1 / Hop-2 / Hop-3 cascade tree and verified string/bytea PII &amp; secret columns.
+        </p>
+
+        <div class="toolbar">
+          <input id="searchInput" class="search" type="search" placeholder="Filter startups (e.g. Langfuse, Cal.com, YC)..." />
+          <div class="pill-row">
+            <button class="pill active" data-sort="cascade">Sort: Cascade Blast</button>
+            <button class="pill" data-sort="stars">Sort: GitHub Stars</button>
+            <button class="pill" data-sort="tables">Sort: Total Tables</button>
+            <button class="pill" data-sort="pii">Sort: PII/Secret Cols</button>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <table>
+            <thead>
+              <tr>
+                <th>Startup (Click to inspect hops)</th>
+                <th>Stars</th>
+                <th>Tables</th>
+                <th>RLS</th>
+                <th>CASCADE FKs</th>
+                <th>Worst 1-Row DELETE</th>
+                <th>Tables Wiped (1 Row)</th>
+                <th>PII / Secrets</th>
+                <th>Audit</th>
+              </tr>
+            </thead>
+            <tbody id="appTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="live-proof">
+      <div class="wrap">
+        <h2>Live Real-App Proof: 1-Line DELETE on Unmodified 78-Table Papermark</h2>
+        <p class="sec-lead">
+          To prove why the safety boundary must live <em>inside</em> PostgreSQL, we replayed <strong>100% unmodified Papermark</strong>
+          (<code>mfts/papermark</code>, 9,530★, commit <code>ed19717ec02a</code>, 78 tables, 0 RLS) into PostgreSQL 18.7,
+          enrolled the complete 14-table closed FK subgraph rooted at <code>public."View"</code> in <code>pgcage phantom</code> with <strong>zero schema edits</strong>,
+          and ran one innocent-looking analytics cleanup line.
+        </p>
+
+        <div class="split">
+          <div class="card bad">
+            <h3>What a SQL Proxy / Gateway Sees</h3>
+            <pre class="sql">DELETE FROM public."View" WHERE id = 'view_series_a_partner';</pre>
+            <ul class="proof-list">
+              <li><strong>Tables named in SQL text:</strong> 1 (<code>public."View"</code>)</li>
+              <li><strong>Apparent blast radius:</strong> Deleting 1 analytics page-view record.</li>
+              <li><strong>Structural blind spot:</strong> Proxies never evaluate PostgreSQL's live FK graph, so they have zero visibility into the <strong>9 hidden downstream tables</strong> about to be destroyed or mutated inside the same transaction.</li>
+            </ul>
+          </div>
+
+          <div class="card good">
+            <h3>What PostgreSQL + <code>pgcage phantom</code> Catches Live</h3>
+            <pre class="sql">ERROR:  PHANTOM_UNCOMMITTABLE  (SQLSTATE 25P99)  -- 0 rows deleted!</pre>
+            <ul class="proof-list">
+              <li><strong>Commit physically blocked inside Postgres:</strong> Even if an agent bypasses MCP or gets prompt-injected, Postgres refuses <code>COMMIT</code>.</li>
+              <li><strong>All 14 real mutations surfaced across 10 tables:</strong> 12 cascaded <code>DELETE</code>s across 2 hops — destroying a <strong>signed legal NDA (<code>AgreementResponse</code>)</strong> and <strong>4 Hop-2 investor diligence <code>ChatMessage</code> rows</strong> — plus <strong>2 silent <code>ON DELETE SET NULL</code> updates</strong> on <code>Conversation</code> &amp; <code>Message</code>.</li>
+              <li><strong>In-DB PII masking + 1-Click Undo:</strong> Investor email masked inside Postgres to <code>e***@benchmark-vc.com</code> (0 leaks). Approving applies atomically; <strong>1-Click Undo restores all 10 tables &amp; both SET-NULL links</strong>.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="shot-frame">
+          <div class="shot-cap">
+            <span>LIVE CAPTURE · UNMODIFIED 78-TABLE PAPERMARK ON PG 18.7</span>
+            <span>1-LINE SQL → 14 MUTATIONS ACROSS 10 TABLES · PII MASKED INSIDE POSTGRES</span>
+          </div>
+          <img src="assets/papermark_1_cascade_diff.png" alt="pgcage phantom Review UI surfacing a 10-table cascade and masking investor email on unmodified 78-table Papermark" />
+        </div>
+      </div>
+    </section>
+
+    <section id="why">
+      <div class="wrap">
+        <h2>Why Existing Tools Can't Fix Live AI Database Writes</h2>
+        <p class="sec-lead">
+          Identity gateways own <em>who</em> an agent is. Nobody owned <em>what an agent is mathematically allowed to mutate and spend</em> once authenticated.
+        </p>
+
+        <div class="cmp-grid">
+          <div class="cmp-card">
+            <h3>Prompt Guardrails</h3>
+            <div class="cmp-sub">Probabilistic · External</div>
+            <ul>
+              <li>One prompt-injected support ticket or model hallucination bypasses system instructions.</li>
+              <li>Zero visibility into live FK cascades or concurrent row drift.</li>
+            </ul>
+          </div>
+          <div class="cmp-card">
+            <h3>SQL Proxies &amp; MCP Gateways</h3>
+            <div class="cmp-sub">Teleport · Hoop · Arcade</div>
+            <ul>
+              <li>Review raw SQL text only — blind to multi-hop cascades, triggers, and live joins.</li>
+              <li>Bypassable by direct DB connections, leaked creds, or app scripts.</li>
+            </ul>
+          </div>
+          <div class="cmp-card">
+            <h3>DB Branching &amp; Sandboxes</h3>
+            <div class="cmp-sub">Neon · Claude Sandbox</div>
+            <ul>
+              <li>Great for dev tests, broken for live prod writes — branches go stale in milliseconds.</li>
+              <li>Cannot merge live row edits back into production with drift protection.</li>
+            </ul>
+          </div>
+          <div class="cmp-card win">
+            <h3>pgcage (Inside Postgres)</h3>
+            <div class="cmp-sub">Standard PG 15–18 · Zero Proxy</div>
+            <ul>
+              <li><strong>Uncommittable Phantom Mode:</strong> Agents execute real writes on live data, Postgres blocks <code>COMMIT</code> (<code>25P99</code>), humans review exact masked row diffs + 1-Click Undo.</li>
+              <li><strong>Graduated Autonomy:</strong> Promote trusted workflows to in-DB spending caps, drift checks, and crash-safe Stripe/API outbox connectors.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="try">
+      <div class="wrap">
+        <h2>Audit Your Own Staging Postgres in 10 Seconds (Zero Writes)</h2>
+        <p class="sec-lead">
+          Strictly read-only (<code>REPEATABLE READ READ ONLY</code>, <code>xid_assigned=false</code>). Works on Neon, Supabase, RDS, Aurora, and self-hosted PostgreSQL 15–18 with no proxy and no custom extensions.
+        </p>
+        <div class="cmd-box">
+          <code id="tryCmd">PGCAGE_TRY_DSN="postgresql://readonly_user:pass@host:5432/dbname" uvx --from git+https://github.com/aritsyg/pgcage.git pgcage try</code>
+          <button class="copy-btn" id="copyBtn">Copy Command</button>
+        </div>
+
+        <p style="margin-top: 20px; font-size: 14px; color: var(--muted);">
+          Want cryptographic &amp; fault-injection verification? Check the live 12-case Calibrated Cage Trial (6/6 planted faults caught, 0 false flags) on GitHub Actions PG 17:
+          <a href="https://github.com/aritsyg/pgcage/actions/runs/48739834534">Run #48739834534 →</a>
+          · Raw JSON dataset: <a href="ecosystem_data.json">ecosystem_data.json →</a>
+          · Markdown report: <a href="https://github.com/aritsyg/pgcage/blob/main/docs/ecosystem-blast-radius-report.md">ecosystem-blast-radius-report.md →</a>
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <div><strong>pgcage</strong> (Cage Systems) · Apache-2.0 Open Source · Standard PostgreSQL 15–18</div>
+    <div>
+      <a href="https://github.com/aritsyg/pgcage">GitHub</a> ·
+      <a href="https://github.com/aritsyg/pgcage/blob/main/docs/ecosystem-blast-radius-report.md">Methodology</a> ·
+      <a href="ecosystem_data.json">Raw Dataset</a>
+    </div>
+  </footer>
+
+  <script>
+    const APPS = [{"slug": "langfuse", "name": "Langfuse", "repo": "langfuse/langfuse", "category": "LLM Observability (YC)", "orm": "Prisma", "stars": 38496, "commit": "7960405b5cce", "status": "VERIFIED_STRICT", "migrations_applied": 524, "audit_ms": 90.8, "xid_assigned": false, "pgcage_audit_findings": 0, "tables_count": 99, "rls_enabled_tables": 0, "rls_policies_count": 0, "total_fks": 181, "cascade_fks": 141, "worst_1row_delete_root": "public.organizations", "worst_1row_delete_tables_wiped": 84, "worst_1row_delete_pct": 84.8, "worst_1row_delete_max_depth": 3, "worst_1row_delete_by_hop": {"1": ["public.api_keys", "public.cloud_spend_alerts", "public.gateway_ai_connections", "public.gateway_configs", "public.gateway_guardrail_assignments", "public.gateway_guardrails", "public.gateway_model_access_policies", "public.gateway_model_access_policy_assignments", "public.gateway_spend_limits", "public.gateway_virtual_models", "public.groups", "public.llm_api_keys", "public.membership_invitations", "public.models", "public.organization_memberships", "public.projects", "public.role_assignments", "public.surveys", "public.verified_domains"], "2": ["public.actions", "public.annotation_queue_assignments", "public.annotation_queue_items", "public.annotation_queues", "public.automation_executions", "public.automations", "public.batch_actions", "public.batch_exports", "public.blob_storage_integrations", "public.comment_reactions", "public.comments", "public.dashboard_widgets", "public.dashboards", "public.datasets", "public.default_llm_models", "public.default_views", "public.eval_templates", "public.evaluation_rule_evaluator_assignments", "public.evaluation_rules", "public.evaluators", "public.external_media_storage_integrations", "public.facet_evaluator_output_configs", "public.gateway_api_key_associations", "public.gateway_spend_limit_alerts", "public.group_memberships", "public.halo_automations", "public.in_app_agent_conversations", "public.in_app_agent_events", "public.in_app_agent_pending_tool_approvals", "public.in_app_agent_runs", "public.job_configurations", "public.job_executions", "public.llm_schemas", "public.llm_tools", "public.media", "public.mixpanel_integrations", "public.monitors", "public.notification_preferences", "public.pending_deletions", "public.posthog_integrations", "public.prices", "public.pricing_tiers", "public.project_memberships", "public.prompt_dependencies", "public.prompt_protected_labels", "public.prompts", "public.score_configs", "public.session_view_pin_overrides", "public.session_views", "public.skill_blobs", "public.skill_files", "public.skills", "public.slack_integrations", "public.table_view_presets", "public.topic_clustering_runs", "public.topic_configs", "public.trace_sessions", "public.tracing_readiness_settings", "public.triggers", "public.web_callout_endpoints"], "3": ["public.dataset_items", "public.dataset_runs", "public.evaluator_versions", "public.halo_automation_runs", "public.halo_automation_triggers"]}, "top_cascade_roots": [{"table": "public.organizations", "tables_wiped": 84, "max_depth": 3}, {"table": "public.projects", "tables_wiped": 71, "max_depth": 3}, {"table": "public.users", "tables_wiped": 18, "max_depth": 2}, {"table": "public.api_keys", "tables_wiped": 6, "max_depth": 2}, {"table": "public.groups", "tables_wiped": 6, "max_depth": 2}], "total_columns": 1024, "sensitive_columns_count": 19, "sensitive_columns_sample": ["public.Account.refresh_token", "public.Account.access_token", "public.Account.id_token", "public.Session.session_token", "public.api_keys.display_secret_key", "public.api_keys.fast_hashed_secret_key", "public.blob_storage_integrations.secret_access_key", "public.datasets.remote_experiment_display_secret_key", "public.datasets.remote_experiment_secret_key", "public.external_media_storage_integrations.secret_access_key", "public.gateway_ai_connections.encrypted_credentials", "public.gateway_ai_connections.display_secret_key"], "secdef_routines": 0}, {"slug": "calcom", "name": "Cal.com", "repo": "calcom/cal.com", "category": "Scheduling", "orm": "Prisma", "stars": 50746, "commit": "ae027bb70e69", "status": "VERIFIED_STRICT", "migrations_applied": 595, "audit_ms": 97.5, "xid_assigned": false, "pgcage_audit_findings": 0, "tables_count": 102, "rls_enabled_tables": 0, "rls_policies_count": 0, "total_fks": 179, "cascade_fks": 134, "worst_1row_delete_root": "public.users", "worst_1row_delete_tables_wiped": 63, "worst_1row_delete_pct": 61.8, "worst_1row_delete_max_depth": 3, "worst_1row_delete_by_hop": {"1": ["public.AccessCode", "public.AccessToken", "public.Account", "public.Agent", "public.ApiKey", "public.Availability", "public.Booking", "public.CalAiPhoneNumber", "public.Credential", "public.CreditBalance", "public.DestinationCalendar", "public.EventType", "public.Feedback", "public.FilterSegment", "public.Host", "public.Membership", "public.NotificationsSubscriptions", "public.OrganizationOnboarding", "public.OutOfOfficeEntry", "public.OutOfOfficeReason", "public.PlatformAuthorizationToken", "public.Profile", "public.RefreshToken", "public.Schedule", "public.SecondaryEmail", "public.SelectedCalendar", "public.Session", "public.TravelSchedule", "public.UserFeatures", "public.UserFilterSegmentPreference", "public.UserHolidaySettings", "public.UserPassword", "public.VerifiedEmail", "public.VerifiedNumber", "public.Webhook", "public._PlatformOAuthClientToUser", "public._user_eventtype"], "2": ["public.AssignmentReason", "public.Attendee", "public.AttributeToUser", "public.BookingInternalNote", "public.BookingReference", "public.BookingReport", "public.BookingSeat", "public.CalVideoSettings", "public.CalendarCache", "public.CalendarCacheEvent", "public.CreditExpenseLog", "public.CreditPurchaseLog", "public.EventTypeCustomInput", "public.EventTypeTranslation", "public.HashedLink", "public.HostGroup", "public.HostLocation", "public.InstantMeetingToken", "public.IntegrationAttributeSync", "public.Payment", "public.RateLimit", "public.Tracking", "public.WebhookScheduledTriggers", "public.WrongAssignmentReport"], "3": ["public.AttributeSyncFieldMapping", "public.AttributeSyncRule"]}, "top_cascade_roots": [{"table": "public.users", "tables_wiped": 63, "max_depth": 3}, {"table": "public.PlatformOAuthClient", "tables_wiped": 59, "max_depth": 4}, {"table": "public.Team", "tables_wiped": 59, "max_depth": 3}, {"table": "public.App", "tables_wiped": 13, "max_depth": 3}, {"table": "public.SecondaryEmail", "tables_wiped": 12, "max_depth": 3}], "total_columns": 1140, "sensitive_columns_count": 33, "sensitive_columns_sample": ["public.AccessToken.secret", "public.Account.refresh_token", "public.Account.access_token", "public.Account.id_token", "public.Account.providerEmail", "public.Attendee.email", "public.Attendee.phoneNumber", "public.AuditActor.email", "public.AuditActor.phone", "public.Booking.oneTimePassword", "public.BookingReference.meetingPassword", "public.BookingReport.bookerEmail"], "secdef_routines": 0}, {"slug": "papermark", "name": "Papermark", "repo": "mfts/papermark", "category": "Doc Sharing / Data Room", "orm": "Prisma", "stars": 9530, "commit": "ed19717ec02a", "status": "VERIFIED_STRICT", "migrations_applied": 133, "audit_ms": 84.2, "xid_assigned": false, "pgcage_audit_findings": 0, "tables_count": 78, "rls_enabled_tables": 0, "rls_policies_count": 0, "total_fks": 166, "cascade_fks": 118, "worst_1row_delete_root": "public.Team", "worst_1row_delete_tables_wiped": 63, "worst_1row_delete_pct": 80.8, "worst_1row_delete_max_depth": 3, "worst_1row_delete_by_hop": {"1": ["public.Agreement", "public.Brand", "public.Chat", "public.Conversation", "public.Dataroom", "public.DataroomFaqItem", "public.DataroomQuestion", "public.Document", "public.DocumentAnnotation", "public.DocumentRedactionJob", "public.DocumentUpload", "public.Domain", "public.Folder", "public.IncomingWebhook", "public.InstalledIntegration", "public.Invitation", "public.Link", "public.LinkPreset", "public.NotificationPreference", "public.PermissionGroup", "public.ReferralInvite", "public.RestrictedToken", "public.SentEmail", "public.Tag", "public.Task", "public.TaskList", "public.UserDataroom", "public.UserTeam", "public.View", "public.Viewer", "public.ViewerGroup", "public.VisitorGroup", "public.Webhook", "public.Workflow"], "2": ["public.AgreementResponse", "public.AnnotationImage", "public.ChatMessage", "public.ConversationParticipant", "public.ConversationView", "public.CustomField", "public.CustomFieldResponse", "public.DataroomBrand", "public.DataroomDocument", "public.DataroomFolder", "public.DataroomQuestionAssignment", "public.DocumentRedaction", "public.DocumentVersion", "public.Feedback", "public.FeedbackResponse", "public.LinkVisitorGroup", "public.Message", "public.PermissionGroupAccessControls", "public.Reaction", "public.TagItem", "public.TaskActivity", "public.TaskAssignment", "public.ViewerGroupAccessControls", "public.ViewerGroupMembership", "public.ViewerInvitation", "public.WorkflowExecution", "public.WorkflowStep"], "3": ["public.DocumentPage", "public.WorkflowStepLog"]}, "top_cascade_roots": [{"table": "public.Team", "tables_wiped": 63, "max_depth": 3}, {"table": "public.Dataroom", "tables_wiped": 38, "max_depth": 4}, {"table": "public.Document", "tables_wiped": 28, "max_depth": 4}, {"table": "public.Link", "tables_wiped": 20, "max_depth": 3}, {"table": "public.User", "tables_wiped": 12, "max_depth": 2}], "total_columns": 891, "sensitive_columns_count": 17, "sensitive_columns_sample": ["public.Account.refresh_token", "public.Account.access_token", "public.Account.id_token", "public.AgreementResponse.signerEmail", "public.DataroomQuestionAssignment.email", "public.IncomingWebhook.secret", "public.Invitation.email", "public.Link.password", "public.LinkPreset.password", "public.ReferralInvite.email", "public.Session.sessionToken", "public.TaskAssignment.email"], "secdef_routines": 0}, {"slug": "triggerdev", "name": "Trigger.dev", "repo": "triggerdotdev/trigger.dev", "category": "AI Background Jobs (YC)", "orm": "Prisma", "stars": 16942, "commit": "4e62289041c2", "status": "VERIFIED_STRICT", "migrations_applied": 910, "audit_ms": 132.2, "xid_assigned": false, "pgcage_audit_findings": 0, "tables_count": 163, "rls_enabled_tables": 0, "rls_policies_count": 0, "total_fks": 163, "cascade_fks": 123, "worst_1row_delete_root": "public.Organization", "worst_1row_delete_tables_wiped": 53, "worst_1row_delete_pct": 32.5, "worst_1row_delete_max_depth": 3, "worst_1row_delete_by_hop": {"1": ["public.CustomerQuery", "public.ErrorGroupState", "public.McpClientBlock", "public.McpOrganizationPolicy", "public.McpToolPolicy", "public.MetricsDashboard", "public.OrgMember", "public.OrgMemberInvite", "public.OrganizationIntegration", "public.PlatformNotification", "public.Project", "public.RuntimeEnvironment", "public.SupportAccessRequest", "public.WorkerInstance", "public.WorkerInstanceGroup", "public.prompts"], "2": ["public.BackgroundWorker", "public.BackgroundWorkerFile", "public.BackgroundWorkerTask", "public.BulkActionGroup", "public.ConnectedGithubRepository", "public.EnvironmentEncryptionKey", "public.EnvironmentEncryptionPolicy", "public.EnvironmentVariable", "public.EnvironmentVariableIgnore", "public.EnvironmentVariableValue", "public.OrganizationProjectIntegration", "public.PlatformNotificationInteraction", "public.PlaygroundConversation", "public.ProjectAlert", "public.ProjectAlertChannel", "public.ProjectAlertStorage", "public.RevokedApiKey", "public.RuntimeEnvironmentSession", "public.SkewProtectionThresholdChange", "public.TaskIdentifier", "public.TaskQueue", "public.TaskRunNumberCounter", "public.TaskSchedule", "public.TaskScheduleInstance", "public.TrustedDeployEnvironment", "public.TrustedDeployRepository", "public.WorkerDeployment", "public.WorkerDeploymentPromotion", "public.WorkerGroupToken", "public.api_keys", "public.llm_models", "public.prompt_versions"], "3": ["public.WorkerDeploymentMachine", "public._BackgroundWorkerToBackgroundWorkerFile", "public._BackgroundWorkerToTaskQueue", "public.llm_prices", "public.llm_pricing_tiers"]}, "top_cascade_roots": [{"table": "public.Organization", "tables_wiped": 53, "max_depth": 3}, {"table": "public.Project", "tables_wiped": 45, "max_depth": 2}, {"table": "public.RuntimeEnvironment", "tables_wiped": 28, "max_depth": 2}, {"table": "public.TaskRun", "tables_wiped": 8, "max_depth": 3}, {"table": "public.BackgroundWorker", "tables_wiped": 7, "max_depth": 2}], "total_columns": 2569, "sensitive_columns_count": 11, "sensitive_columns_sample": ["public.ImpersonationAuditLog.ipAddress", "public.OrgMemberInvite.email", "public.RevokedApiKey.apiKey", "public.RuntimeEnvironment.apiKey", "public.RuntimeEnvironment.pkApiKey", "public.RuntimeEnvironmentSession.ipAddress", "public.SkewProtectionThresholdChange.apiKeyName", "public.User.email", "public.User.pendingEmail", "public.WebhookEndpoint.signingSecretKey", "public.WebhookEndpoint.secretProvisioning"], "secdef_routines": 0}, {"slug": "documenso", "name": "Documenso", "repo": "documenso/documenso", "category": "E-Signature", "orm": "Prisma", "stars": 16063, "commit": "b5d70eefb197", "status": "VERIFIED_STRICT", "migrations_applied": 171, "audit_ms": 113.6, "xid_assigned": false, "pgcage_audit_findings": 0, "tables_count": 58, "rls_enabled_tables": 0, "rls_policies_count": 0, "total_fks": 73, "cascade_fks": 55, "worst_1row_delete_root": "public.User", "worst_1row_delete_tables_wiped": 37, "worst_1row_delete_pct": 63.8, "worst_1row_delete_max_depth": 3, "worst_1row_delete_by_hop": {"1": ["public.Account", "public.AdminTag", "public.ApiToken", "public.Envelope", "public.Folder", "public.Organisation", "public.OrganisationMember", "public.Passkey", "public.PasswordResetToken", "public.Session", "public.UserSecurityAuditLog", "public.VerificationToken", "public.Webhook"], "2": ["public.DocumentShareLink", "public.EmailDomain", "public.EmbedSignature", "public.EnvelopeAttachment", "public.EnvelopeContent", "public.EnvelopeItem", "public.Field", "public.OrganisationEmail", "public.OrganisationGroup", "public.OrganisationGroupMember", "public.OrganisationMemberInvite", "public.OrganisationMonthlyStat", "public.Recipient", "public.Subscription", "public.Team", "public.TemplateDirectLink", "public.WebhookCall"], "3": ["public.CscCredential", "public.CscSession", "public.Signature", "public.TeamEmail", "public.TeamEmailVerification", "public.TeamGroup", "public.TeamProfile"]}, "top_cascade_roots": [{"table": "public.User", "tables_wiped": 37, "max_depth": 3}, {"table": "public.Organisation", "tables_wiped": 30, "max_depth": 4}, {"table": "public.TeamGlobalSettings", "tables_wiped": 20, "max_depth": 4}, {"table": "public.Team", "tables_wiped": 19, "max_depth": 3}, {"table": "public.Envelope", "tables_wiped": 10, "max_depth": 2}], "total_columns": 547, "sensitive_columns_count": 25, "sensitive_columns_sample": ["public.Account.refresh_token", "public.Account.access_token", "public.Account.id_token", "public.Account.password", "public.DocumentAuditLog.email", "public.DocumentAuditLog.ipAddress", "public.DocumentMeta.emailReplyTo", "public.DocumentShareLink.email", "public.EmailDomain.privateKey", "public.OrganisationAuthenticationPortal.clientSecret", "public.OrganisationEmail.email", "public.OrganisationEmail.emailName"], "secdef_routines": 0}, {"slug": "rallly", "name": "Rallly", "repo": "lukevella/rallly", "category": "Group Scheduling SaaS", "orm": "Prisma", "stars": 5408, "commit": "307a6436215c", "status": "VERIFIED_STRICT", "migrations_applied": 179, "audit_ms": 70.6, "xid_assigned": false, "pgcage_audit_findings": 0, "tables_count": 41, "rls_enabled_tables": 0, "rls_policies_count": 0, "total_fks": 59, "cascade_fks": 48, "worst_1row_delete_root": "public.users", "worst_1row_delete_tables_wiped": 34, "worst_1row_delete_pct": 82.9, "worst_1row_delete_max_depth": 3, "worst_1row_delete_by_hop": {"1": ["public.accounts", "public.calendar_connections", "public.comments", "public.conferencing_connections", "public.credentials", "public.event_types", "public.nonprofit_applications", "public.payment_methods", "public.polls", "public.queued_emails", "public.scheduled_events", "public.sessions", "public.sheets", "public.space_member_invites", "public.space_members", "public.spaces", "public.subscriptions", "public.user_notification_preferences"], "2": ["public.contact_groups", "public.contacts", "public.options", "public.participants", "public.poll_activities", "public.poll_invites", "public.provider_calendars", "public.rescheduled_event_dates", "public.scheduled_event_invites", "public.sheet_slots", "public.space_api_keys", "public.space_usage", "public.space_webhooks", "public.votes"], "3": ["public.contact_group_members", "public.webhook_deliveries"]}, "top_cascade_roots": [{"table": "public.users", "tables_wiped": 34, "max_depth": 3}, {"table": "public.spaces", "tables_wiped": 17, "max_depth": 2}, {"table": "public.polls", "tables_wiped": 6, "max_depth": 1}, {"table": "public.credentials", "tables_wiped": 3, "max_depth": 2}, {"table": "public.scheduled_events", "tables_wiped": 2, "max_depth": 1}], "total_columns": 430, "sensitive_columns_count": 14, "sensitive_columns_sample": ["public.accounts.refresh_token", "public.accounts.access_token", "public.accounts.id_token", "public.accounts.password", "public.calendar_connections.email", "public.conferencing_connections.email", "public.credentials.secret", "public.instance_licenses.licensee_email", "public.license_validations.ip_address", "public.licenses.licensee_email", "public.participants.email", "public.sessions.ip_address"], "secdef_routines": 0}, {"slug": "openpanel", "name": "OpenPanel", "repo": "openpanel-dev/openpanel", "category": "Product Analytics SaaS", "orm": "Prisma", "stars": 7372, "commit": "a38958421c33", "status": "VERIFIED_STRICT", "migrations_applied": 166, "audit_ms": 78.3, "xid_assigned": false, "pgcage_audit_findings": 0, "tables_count": 39, "rls_enabled_tables": 0, "rls_policies_count": 0, "total_fks": 54, "cascade_fks": 51, "worst_1row_delete_root": "public.organizations", "worst_1row_delete_tables_wiped": 25, "worst_1row_delete_pct": 64.1, "worst_1row_delete_max_depth": 3, "worst_1row_delete_by_hop": {"1": ["public.clients", "public.conversations", "public.dashboards", "public.integrations", "public.invites", "public.members", "public.projects", "public.share_dashboards", "public.share_reports", "public.share_widgets", "public.shares"], "2": ["public._IntegrationToNotificationRule", "public.chat_messages", "public.cohorts", "public.custom_events", "public.event_meta", "public.export_watermarks", "public.gsc_connections", "public.imports", "public.member_projects", "public.notification_rules", "public.notifications", "public.references", "public.reports"], "3": ["public.report_layouts"]}, "top_cascade_roots": [{"table": "public.organizations", "tables_wiped": 25, "max_depth": 3}, {"table": "public.projects", "tables_wiped": 22, "max_depth": 2}, {"table": "public.users", "tables_wiped": 11, "max_depth": 2}, {"table": "public.dashboards", "tables_wiped": 4, "max_depth": 2}, {"table": "public.integrations", "tables_wiped": 3, "max_depth": 1}], "total_columns": 376, "sensitive_columns_count": 19, "sensitive_columns_sample": ["public.accounts.accessToken", "public.accounts.refreshToken", "public.accounts.password", "public.accounts.email", "public.accounts.idToken", "public.clients.secret", "public.email_unsubscribes.email", "public.gsc_connections.accessToken", "public.gsc_connections.refreshToken", "public.invites.email", "public.members.email", "public.salts.salt"], "secdef_routines": 0}, {"slug": "typebot", "name": "Typebot", "repo": "baptisteArno/typebot.io", "category": "Conversational Builder", "orm": "Prisma", "stars": 10711, "commit": "545b2dfbd430", "status": "VERIFIED_STRICT", "migrations_applied": 84, "audit_ms": 69.9, "xid_assigned": false, "pgcage_audit_findings": 0, "tables_count": 31, "rls_enabled_tables": 0, "rls_policies_count": 0, "total_fks": 31, "cascade_fks": 26, "worst_1row_delete_root": "public.Workspace", "worst_1row_delete_tables_wiped": 20, "worst_1row_delete_pct": 64.5, "worst_1row_delete_max_depth": 3, "worst_1row_delete_by_hop": {"1": ["public.ClaimableCustomPlan", "public.Credentials", "public.CustomDomain", "public.DashboardFolder", "public.MemberInWorkspace", "public.Space", "public.ThemeTemplate", "public.Typebot", "public.WorkspaceInvitation"], "2": ["public.CollaboratorsOnTypebots", "public.Invitation", "public.PublicTypebot", "public.Result", "public.Webhook"], "3": ["public.Answer", "public.AnswerV2", "public.Log", "public.RuntimeMediaIdCache", "public.SetVariableHistoryItem", "public.VisitedEdge"]}, "top_cascade_roots": [{"table": "public.Workspace", "tables_wiped": 20, "max_depth": 3}, {"table": "public.Typebot", "tables_wiped": 11, "max_depth": 2}, {"table": "public.User", "tables_wiped": 6, "max_depth": 1}, {"table": "public.Result", "tables_wiped": 5, "max_depth": 1}, {"table": "public.PublicTypebot", "tables_wiped": 1, "max_depth": 1}], "total_columns": 245, "sensitive_columns_count": 10, "sensitive_columns_sample": ["public.Account.refresh_token", "public.Account.access_token", "public.Account.id_token", "public.Account.oauth_token_secret", "public.Account.oauth_token", "public.Invitation.email", "public.Session.sessionToken", "public.SuppressedEmail.email", "public.User.email", "public.WorkspaceInvitation.email"], "secdef_routines": 0}, {"slug": "hoppscotch", "name": "Hoppscotch", "repo": "hoppscotch/hoppscotch", "category": "API DevTool", "orm": "Prisma", "stars": 81089, "commit": "f690151d3f26", "status": "VERIFIED_STRICT", "migrations_applied": 22, "audit_ms": 59.9, "xid_assigned": false, "pgcage_audit_findings": 0, "tables_count": 23, "rls_enabled_tables": 0, "rls_policies_count": 0, "total_fks": 22, "cascade_fks": 20, "worst_1row_delete_root": "public.User", "worst_1row_delete_tables_wiped": 9, "worst_1row_delete_pct": 39.1, "worst_1row_delete_max_depth": 1, "worst_1row_delete_by_hop": {"1": ["public.Account", "public.InvitedUsers", "public.PersonalAccessToken", "public.UserCollection", "public.UserEnvironment", "public.UserHistory", "public.UserRequest", "public.UserSettings", "public.VerificationToken"]}, "top_cascade_roots": [{"table": "public.User", "tables_wiped": 9, "max_depth": 1}, {"table": "public.Team", "tables_wiped": 5, "max_depth": 1}, {"table": "public.MockServer", "tables_wiped": 2, "max_depth": 1}, {"table": "public.TeamCollection", "tables_wiped": 1, "max_depth": 1}, {"table": "public.UserCollection", "tables_wiped": 1, "max_depth": 1}], "total_columns": 171, "sensitive_columns_count": 8, "sensitive_columns_sample": ["public.Account.providerRefreshToken", "public.Account.providerAccessToken", "public.InvitedUsers.adminEmail", "public.InvitedUsers.inviteeEmail", "public.MockServerLog.ipAddress", "public.TeamInvitation.inviteeEmail", "public.User.email", "public.User.refreshToken"], "secdef_routines": 0}, {"slug": "listmonk", "name": "listmonk", "repo": "knadh/listmonk", "category": "Newsletter & Mailing List Manager", "orm": "Raw SQL", "stars": 24654, "commit": "185b0a6fd2a9", "status": "VERIFIED_STRICT", "migrations_applied": 1, "audit_ms": 67.7, "xid_assigned": false, "pgcage_audit_findings": 0, "tables_count": 16, "rls_enabled_tables": 0, "rls_policies_count": 0, "total_fks": 19, "cascade_fks": 10, "worst_1row_delete_root": "public.campaigns", "worst_1row_delete_tables_wiped": 4, "worst_1row_delete_pct": 25.0, "worst_1row_delete_max_depth": 1, "worst_1row_delete_by_hop": {"1": ["public.campaign_lists", "public.campaign_media", "public.campaign_views", "public.link_clicks"]}, "top_cascade_roots": [{"table": "public.campaigns", "tables_wiped": 4, "max_depth": 1}, {"table": "public.lists", "tables_wiped": 2, "max_depth": 1}, {"table": "public.subscribers", "tables_wiped": 2, "max_depth": 1}, {"table": "public.links", "tables_wiped": 1, "max_depth": 1}], "total_columns": 127, "sensitive_columns_count": 4, "sensitive_columns_sample": ["public.campaigns.from_email", "public.subscribers.email", "public.users.password", "public.users.email"], "secdef_routines": 0}, {"slug": "basejump", "name": "Basejump", "repo": "usebasejump/basejump", "category": "Supabase SaaS Kit", "orm": "Supabase SQL", "stars": 3000, "commit": "7a1f95ccef74", "status": "VERIFIED_STRICT", "migrations_applied": 4, "audit_ms": 37.9, "xid_assigned": false, "pgcage_audit_findings": 0, "tables_count": 6, "rls_enabled_tables": 6, "rls_policies_count": 13, "total_fks": 5, "cascade_fks": 5, "worst_1row_delete_root": "basejump.accounts", "worst_1row_delete_tables_wiped": 4, "worst_1row_delete_pct": 66.7, "worst_1row_delete_max_depth": 1, "worst_1row_delete_by_hop": {"1": ["basejump.account_user", "basejump.billing_customers", "basejump.billing_subscriptions", "basejump.invitations"]}, "top_cascade_roots": [{"table": "basejump.accounts", "tables_wiped": 4, "max_depth": 1}, {"table": "basejump.billing_customers", "tables_wiped": 1, "max_depth": 1}], "total_columns": 50, "sensitive_columns_count": 1, "sensitive_columns_sample": ["basejump.billing_customers.email"], "secdef_routines": 9}, {"slug": "umami", "name": "Umami", "repo": "umami-software/umami", "category": "Web Analytics", "orm": "Prisma", "stars": 40726, "commit": "71b7be542490", "status": "VERIFIED_STRICT", "migrations_applied": 27, "audit_ms": 74.3, "xid_assigned": false, "pgcage_audit_findings": 0, "tables_count": 29, "rls_enabled_tables": 0, "rls_policies_count": 0, "total_fks": 1, "cascade_fks": 1, "worst_1row_delete_root": "public.user", "worst_1row_delete_tables_wiped": 1, "worst_1row_delete_pct": 3.4, "worst_1row_delete_max_depth": 1, "worst_1row_delete_by_hop": {"1": ["public.api_key"]}, "top_cascade_roots": [{"table": "public.user", "tables_wiped": 1, "max_depth": 1}], "total_columns": 259, "sensitive_columns_count": 2, "sensitive_columns_sample": ["public.two_factor_auth.secret", "public.user.password"], "secdef_routines": 0}, {"slug": "fider", "name": "Fider", "repo": "getfider/fider", "category": "Product Feedback", "orm": "Raw SQL", "stars": 4676, "commit": "75df434c588a", "status": "VERIFIED_STRICT", "migrations_applied": 99, "audit_ms": 52.9, "xid_assigned": false, "pgcage_audit_findings": 0, "tables_count": 23, "rls_enabled_tables": 0, "rls_policies_count": 0, "total_fks": 47, "cascade_fks": 1, "worst_1row_delete_root": "public.tenants", "worst_1row_delete_tables_wiped": 1, "worst_1row_delete_pct": 4.3, "worst_1row_delete_max_depth": 1, "worst_1row_delete_by_hop": {"1": ["public.tenant_providers"]}, "top_cascade_roots": [{"table": "public.tenants", "tables_wiped": 1, "max_depth": 1}], "total_columns": 198, "sensitive_columns_count": 5, "sensitive_columns_sample": ["public.email_verifications.email", "public.oauth_providers.client_secret", "public.oauth_providers.json_user_email_path", "public.users.email", "public.users.api_key"], "secdef_routines": 0}, {"slug": "supabase-starter", "name": "Supabase Stripe Starter", "repo": "vercel/nextjs-subscription-payments", "category": "SaaS Billing", "orm": "Supabase SQL", "stars": 7000, "commit": "3aa0d956fb46", "status": "VERIFIED_STRICT", "migrations_applied": 1, "audit_ms": 33.9, "xid_assigned": false, "pgcage_audit_findings": 0, "tables_count": 5, "rls_enabled_tables": 5, "rls_policies_count": 5, "total_fks": 2, "cascade_fks": 0, "worst_1row_delete_root": null, "worst_1row_delete_tables_wiped": 0, "worst_1row_delete_pct": 0.0, "worst_1row_delete_max_depth": 0, "worst_1row_delete_by_hop": {}, "top_cascade_roots": [], "total_columns": 39, "sensitive_columns_count": 0, "sensitive_columns_sample": [], "secdef_routines": 1}, {"slug": "river", "name": "River Queue", "repo": "riverqueue/river", "category": "Job Queue", "orm": "Raw SQL", "stars": 5992, "commit": "1f19003d1b65", "status": "VERIFIED_STRICT", "migrations_applied": 8, "audit_ms": 52.5, "xid_assigned": false, "pgcage_audit_findings": 0, "tables_count": 5, "rls_enabled_tables": 0, "rls_policies_count": 0, "total_fks": 0, "cascade_fks": 0, "worst_1row_delete_root": null, "worst_1row_delete_tables_wiped": 0, "worst_1row_delete_pct": 0.0, "worst_1row_delete_max_depth": 0, "worst_1row_delete_by_hop": {}, "top_cascade_roots": [], "total_columns": 34, "sensitive_columns_count": 0, "sensitive_columns_sample": [], "secdef_routines": 0}];
+    let sortKey = 'cascade';
+    let query = '';
+    let openSlug = 'langfuse';
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function sortApps(list) {
+      const copy = [...list];
+      if (sortKey === 'stars') copy.sort((a,b) => b.stars - a.stars);
+      else if (sortKey === 'tables') copy.sort((a,b) => b.tables_count - a.tables_count);
+      else if (sortKey === 'pii') copy.sort((a,b) => b.sensitive_columns_count - a.sensitive_columns_count);
+      else copy.sort((a,b) => (b.worst_1row_delete_tables_wiped - a.worst_1row_delete_tables_wiped) || (b.tables_count - a.tables_count));
+      return copy;
+    }
+
+    function renderDetail(a) {
+      const hops = a.worst_1row_delete_by_hop || {};
+      const hopKeys = Object.keys(hops).sort((x,y) => Number(x) - Number(y));
+      let hopHtml = '';
+      if (hopKeys.length === 0) {
+        hopHtml = '<div style="color:var(--dim);font-size:13px;">No cascading foreign-key deletes on this schema (control baseline).</div>';
+      } else {
+        hopHtml = hopKeys.map(h => {
+          const tbls = hops[h];
+          return `
+            <div class="hop-title">Hop ${esc(h)} — ${tbls.length} table${tbls.length === 1 ? '' : 's'} silently cascaded</div>
+            <div class="chip-list">${tbls.map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>
+          `;
+        }).join('');
+      }
+      const pii = a.sensitive_columns_sample || [];
+      const piiHtml = pii.length
+        ? `<div class="chip-list">${pii.map(c => `<span class="chip pii">${esc(c)}</span>`).join('')}</div>`
+        : '<div style="color:var(--dim);font-size:13px;">0 verified string/bytea PII or secret columns.</div>';
+
+      const rootSql = a.worst_1row_delete_root
+        ? `DELETE FROM ${a.worst_1row_delete_root} WHERE id = ...;`
+        : '-- No cascading delete root';
+
+      return `
+        <tr class="detail-row">
+          <td colspan="9">
+            <div class="detail-grid">
+              <div class="hop-box">
+                <div class="hop-title">1-Line SQL Trigger · Pinned Commit <a href="https://github.com/${esc(a.repo)}/commit/${esc(a.commit)}" target="_blank">${esc(a.commit)}</a></div>
+                <pre class="sql" style="margin:6px 0 14px;padding:10px 12px;font-size:12.5px;">${esc(rootSql)}</pre>
+                ${hopHtml}
+              </div>
+              <div class="hop-box">
+                <div class="hop-title">Sample Unmasked PII / Secret Columns (${a.sensitive_columns_count} total)</div>
+                ${piiHtml}
+                <div class="hop-title" style="margin-top:14px;">Strict Replay Proof</div>
+                <div style="font-size:12.5px;color:var(--muted);">
+                  Repo: <a href="https://github.com/${esc(a.repo)}" target="_blank">${esc(a.repo)}</a><br/>
+                  Migrations replayed strictly: <strong>${a.migrations_applied}</strong> (<code>ON_ERROR_STOP=1</code>)<br/>
+                  <code>pgcage audit</code>: <strong>${a.audit_ms} ms</strong> · <code>xid_assigned=${a.xid_assigned}</code><br/>
+                  Total FKs: <strong>${a.total_fks}</strong> · <code>CASCADE</code> FKs: <strong>${a.cascade_fks}</strong> · RLS Policies: <strong>${a.rls_policies_count}</strong>
+                </div>
+              </div>
+            </div>
+          </td>
+        </tr>
+      `;
+    }
+
+    function render() {
+      const tbody = document.getElementById('appTbody');
+      const filtered = sortApps(APPS).filter(a => {
+        if (!query) return true;
+        const blob = `${a.name} ${a.repo} ${a.category} ${a.worst_1row_delete_root || ''}`.toLowerCase();
+        return blob.includes(query);
+      });
+      tbody.innerHTML = filtered.map(a => {
+        const isOpen = openSlug === a.slug;
+        const rlsBadge = a.rls_enabled_tables === 0
+          ? '<span class="tag tag-red">0 RLS</span>'
+          : `<span class="tag tag-green">${a.rls_enabled_tables}/${a.tables_count}</span>`;
+        const wiped = a.worst_1row_delete_tables_wiped;
+        const pct = a.worst_1row_delete_pct;
+        const blastClass = wiped >= 20 ? 'tag-red' : (wiped >= 4 ? 'tag-amber' : 'tag-green');
+        const rowHtml = `
+          <tr class="app-row ${isOpen ? 'open' : ''}" data-slug="${esc(a.slug)}">
+            <td>
+              <div class="app-name"><span>${isOpen ? '▾' : '▸'}</span> ${esc(a.name)}</div>
+              <div class="app-cat">${esc(a.category)}</div>
+            </td>
+            <td class="mono">${a.stars.toLocaleString()}★</td>
+            <td class="mono">${a.tables_count}</td>
+            <td>${rlsBadge}</td>
+            <td class="mono">${a.cascade_fks}</td>
+            <td class="mono" style="color:#cbd5e1;">${esc(a.worst_1row_delete_root || '—')}</td>
+            <td>
+              <span class="tag ${blastClass}">${wiped} tbls (${pct}%)</span>
+              ${wiped > 0 ? `<div class="bar-wrap"><div class="bar-fill" style="width:${Math.min(100, pct)}%"></div></div>` : ''}
+            </td>
+            <td class="mono">${a.sensitive_columns_count}</td>
+            <td class="mono" style="color:var(--green);">${a.audit_ms} ms</td>
+          </tr>
+        `;
+        return rowHtml + (isOpen ? renderDetail(a) : '');
+      }).join('');
+
+      tbody.querySelectorAll('tr.app-row').forEach(tr => {
+        tr.addEventListener('click', () => {
+          const s = tr.getAttribute('data-slug');
+          openSlug = (openSlug === s) ? null : s;
+          render();
+        });
+      });
+    }
+
+    document.getElementById('searchInput').addEventListener('input', e => {
+      query = e.target.value.trim().toLowerCase();
+      render();
+    });
+    document.querySelectorAll('.pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.pill').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        sortKey = btn.getAttribute('data-sort');
+        render();
+      });
+    });
+    document.getElementById('copyBtn').addEventListener('click', () => {
+      const txt = document.getElementById('tryCmd').textContent;
+      navigator.clipboard.writeText(txt).then(() => {
+        const b = document.getElementById('copyBtn');
+        b.textContent = 'Copied!';
+        setTimeout(() => b.textContent = 'Copy Command', 1800);
+      });
+    });
+    render();
+  </script>
+</body>
+</html>

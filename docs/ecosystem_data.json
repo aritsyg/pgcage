@@ -1,0 +1,1310 @@
+[
+  {
+    "slug": "langfuse",
+    "name": "Langfuse",
+    "repo": "langfuse/langfuse",
+    "category": "LLM Observability (YC)",
+    "orm": "Prisma",
+    "stars": 38496,
+    "commit": "7960405b5cce",
+    "status": "VERIFIED_STRICT",
+    "migrations_applied": 524,
+    "audit_ms": 90.8,
+    "xid_assigned": false,
+    "pgcage_audit_findings": 0,
+    "tables_count": 99,
+    "rls_enabled_tables": 0,
+    "rls_policies_count": 0,
+    "total_fks": 181,
+    "cascade_fks": 141,
+    "worst_1row_delete_root": "public.organizations",
+    "worst_1row_delete_tables_wiped": 84,
+    "worst_1row_delete_pct": 84.8,
+    "worst_1row_delete_max_depth": 3,
+    "worst_1row_delete_by_hop": {
+      "1": [
+        "public.api_keys",
+        "public.cloud_spend_alerts",
+        "public.gateway_ai_connections",
+        "public.gateway_configs",
+        "public.gateway_guardrail_assignments",
+        "public.gateway_guardrails",
+        "public.gateway_model_access_policies",
+        "public.gateway_model_access_policy_assignments",
+        "public.gateway_spend_limits",
+        "public.gateway_virtual_models",
+        "public.groups",
+        "public.llm_api_keys",
+        "public.membership_invitations",
+        "public.models",
+        "public.organization_memberships",
+        "public.projects",
+        "public.role_assignments",
+        "public.surveys",
+        "public.verified_domains"
+      ],
+      "2": [
+        "public.actions",
+        "public.annotation_queue_assignments",
+        "public.annotation_queue_items",
+        "public.annotation_queues",
+        "public.automation_executions",
+        "public.automations",
+        "public.batch_actions",
+        "public.batch_exports",
+        "public.blob_storage_integrations",
+        "public.comment_reactions",
+        "public.comments",
+        "public.dashboard_widgets",
+        "public.dashboards",
+        "public.datasets",
+        "public.default_llm_models",
+        "public.default_views",
+        "public.eval_templates",
+        "public.evaluation_rule_evaluator_assignments",
+        "public.evaluation_rules",
+        "public.evaluators",
+        "public.external_media_storage_integrations",
+        "public.facet_evaluator_output_configs",
+        "public.gateway_api_key_associations",
+        "public.gateway_spend_limit_alerts",
+        "public.group_memberships",
+        "public.halo_automations",
+        "public.in_app_agent_conversations",
+        "public.in_app_agent_events",
+        "public.in_app_agent_pending_tool_approvals",
+        "public.in_app_agent_runs",
+        "public.job_configurations",
+        "public.job_executions",
+        "public.llm_schemas",
+        "public.llm_tools",
+        "public.media",
+        "public.mixpanel_integrations",
+        "public.monitors",
+        "public.notification_preferences",
+        "public.pending_deletions",
+        "public.posthog_integrations",
+        "public.prices",
+        "public.pricing_tiers",
+        "public.project_memberships",
+        "public.prompt_dependencies",
+        "public.prompt_protected_labels",
+        "public.prompts",
+        "public.score_configs",
+        "public.session_view_pin_overrides",
+        "public.session_views",
+        "public.skill_blobs",
+        "public.skill_files",
+        "public.skills",
+        "public.slack_integrations",
+        "public.table_view_presets",
+        "public.topic_clustering_runs",
+        "public.topic_configs",
+        "public.trace_sessions",
+        "public.tracing_readiness_settings",
+        "public.triggers",
+        "public.web_callout_endpoints"
+      ],
+      "3": [
+        "public.dataset_items",
+        "public.dataset_runs",
+        "public.evaluator_versions",
+        "public.halo_automation_runs",
+        "public.halo_automation_triggers"
+      ]
+    },
+    "top_cascade_roots": [
+      {
+        "table": "public.organizations",
+        "tables_wiped": 84,
+        "max_depth": 3
+      },
+      {
+        "table": "public.projects",
+        "tables_wiped": 71,
+        "max_depth": 3
+      },
+      {
+        "table": "public.users",
+        "tables_wiped": 18,
+        "max_depth": 2
+      },
+      {
+        "table": "public.api_keys",
+        "tables_wiped": 6,
+        "max_depth": 2
+      },
+      {
+        "table": "public.groups",
+        "tables_wiped": 6,
+        "max_depth": 2
+      }
+    ],
+    "total_columns": 1024,
+    "sensitive_columns_count": 19,
+    "sensitive_columns_sample": [
+      "public.Account.refresh_token",
+      "public.Account.access_token",
+      "public.Account.id_token",
+      "public.Session.session_token",
+      "public.api_keys.display_secret_key",
+      "public.api_keys.fast_hashed_secret_key",
+      "public.blob_storage_integrations.secret_access_key",
+      "public.datasets.remote_experiment_display_secret_key",
+      "public.datasets.remote_experiment_secret_key",
+      "public.external_media_storage_integrations.secret_access_key",
+      "public.gateway_ai_connections.encrypted_credentials",
+      "public.gateway_ai_connections.display_secret_key"
+    ],
+    "secdef_routines": 0
+  },
+  {
+    "slug": "calcom",
+    "name": "Cal.com",
+    "repo": "calcom/cal.com",
+    "category": "Scheduling",
+    "orm": "Prisma",
+    "stars": 50746,
+    "commit": "ae027bb70e69",
+    "status": "VERIFIED_STRICT",
+    "migrations_applied": 595,
+    "audit_ms": 97.5,
+    "xid_assigned": false,
+    "pgcage_audit_findings": 0,
+    "tables_count": 102,
+    "rls_enabled_tables": 0,
+    "rls_policies_count": 0,
+    "total_fks": 179,
+    "cascade_fks": 134,
+    "worst_1row_delete_root": "public.users",
+    "worst_1row_delete_tables_wiped": 63,
+    "worst_1row_delete_pct": 61.8,
+    "worst_1row_delete_max_depth": 3,
+    "worst_1row_delete_by_hop": {
+      "1": [
+        "public.AccessCode",
+        "public.AccessToken",
+        "public.Account",
+        "public.Agent",
+        "public.ApiKey",
+        "public.Availability",
+        "public.Booking",
+        "public.CalAiPhoneNumber",
+        "public.Credential",
+        "public.CreditBalance",
+        "public.DestinationCalendar",
+        "public.EventType",
+        "public.Feedback",
+        "public.FilterSegment",
+        "public.Host",
+        "public.Membership",
+        "public.NotificationsSubscriptions",
+        "public.OrganizationOnboarding",
+        "public.OutOfOfficeEntry",
+        "public.OutOfOfficeReason",
+        "public.PlatformAuthorizationToken",
+        "public.Profile",
+        "public.RefreshToken",
+        "public.Schedule",
+        "public.SecondaryEmail",
+        "public.SelectedCalendar",
+        "public.Session",
+        "public.TravelSchedule",
+        "public.UserFeatures",
+        "public.UserFilterSegmentPreference",
+        "public.UserHolidaySettings",
+        "public.UserPassword",
+        "public.VerifiedEmail",
+        "public.VerifiedNumber",
+        "public.Webhook",
+        "public._PlatformOAuthClientToUser",
+        "public._user_eventtype"
+      ],
+      "2": [
+        "public.AssignmentReason",
+        "public.Attendee",
+        "public.AttributeToUser",
+        "public.BookingInternalNote",
+        "public.BookingReference",
+        "public.BookingReport",
+        "public.BookingSeat",
+        "public.CalVideoSettings",
+        "public.CalendarCache",
+        "public.CalendarCacheEvent",
+        "public.CreditExpenseLog",
+        "public.CreditPurchaseLog",
+        "public.EventTypeCustomInput",
+        "public.EventTypeTranslation",
+        "public.HashedLink",
+        "public.HostGroup",
+        "public.HostLocation",
+        "public.InstantMeetingToken",
+        "public.IntegrationAttributeSync",
+        "public.Payment",
+        "public.RateLimit",
+        "public.Tracking",
+        "public.WebhookScheduledTriggers",
+        "public.WrongAssignmentReport"
+      ],
+      "3": [
+        "public.AttributeSyncFieldMapping",
+        "public.AttributeSyncRule"
+      ]
+    },
+    "top_cascade_roots": [
+      {
+        "table": "public.users",
+        "tables_wiped": 63,
+        "max_depth": 3
+      },
+      {
+        "table": "public.PlatformOAuthClient",
+        "tables_wiped": 59,
+        "max_depth": 4
+      },
+      {
+        "table": "public.Team",
+        "tables_wiped": 59,
+        "max_depth": 3
+      },
+      {
+        "table": "public.App",
+        "tables_wiped": 13,
+        "max_depth": 3
+      },
+      {
+        "table": "public.SecondaryEmail",
+        "tables_wiped": 12,
+        "max_depth": 3
+      }
+    ],
+    "total_columns": 1140,
+    "sensitive_columns_count": 33,
+    "sensitive_columns_sample": [
+      "public.AccessToken.secret",
+      "public.Account.refresh_token",
+      "public.Account.access_token",
+      "public.Account.id_token",
+      "public.Account.providerEmail",
+      "public.Attendee.email",
+      "public.Attendee.phoneNumber",
+      "public.AuditActor.email",
+      "public.AuditActor.phone",
+      "public.Booking.oneTimePassword",
+      "public.BookingReference.meetingPassword",
+      "public.BookingReport.bookerEmail"
+    ],
+    "secdef_routines": 0
+  },
+  {
+    "slug": "papermark",
+    "name": "Papermark",
+    "repo": "mfts/papermark",
+    "category": "Doc Sharing / Data Room",
+    "orm": "Prisma",
+    "stars": 9530,
+    "commit": "ed19717ec02a",
+    "status": "VERIFIED_STRICT",
+    "migrations_applied": 133,
+    "audit_ms": 84.2,
+    "xid_assigned": false,
+    "pgcage_audit_findings": 0,
+    "tables_count": 78,
+    "rls_enabled_tables": 0,
+    "rls_policies_count": 0,
+    "total_fks": 166,
+    "cascade_fks": 118,
+    "worst_1row_delete_root": "public.Team",
+    "worst_1row_delete_tables_wiped": 63,
+    "worst_1row_delete_pct": 80.8,
+    "worst_1row_delete_max_depth": 3,
+    "worst_1row_delete_by_hop": {
+      "1": [
+        "public.Agreement",
+        "public.Brand",
+        "public.Chat",
+        "public.Conversation",
+        "public.Dataroom",
+        "public.DataroomFaqItem",
+        "public.DataroomQuestion",
+        "public.Document",
+        "public.DocumentAnnotation",
+        "public.DocumentRedactionJob",
+        "public.DocumentUpload",
+        "public.Domain",
+        "public.Folder",
+        "public.IncomingWebhook",
+        "public.InstalledIntegration",
+        "public.Invitation",
+        "public.Link",
+        "public.LinkPreset",
+        "public.NotificationPreference",
+        "public.PermissionGroup",
+        "public.ReferralInvite",
+        "public.RestrictedToken",
+        "public.SentEmail",
+        "public.Tag",
+        "public.Task",
+        "public.TaskList",
+        "public.UserDataroom",
+        "public.UserTeam",
+        "public.View",
+        "public.Viewer",
+        "public.ViewerGroup",
+        "public.VisitorGroup",
+        "public.Webhook",
+        "public.Workflow"
+      ],
+      "2": [
+        "public.AgreementResponse",
+        "public.AnnotationImage",
+        "public.ChatMessage",
+        "public.ConversationParticipant",
+        "public.ConversationView",
+        "public.CustomField",
+        "public.CustomFieldResponse",
+        "public.DataroomBrand",
+        "public.DataroomDocument",
+        "public.DataroomFolder",
+        "public.DataroomQuestionAssignment",
+        "public.DocumentRedaction",
+        "public.DocumentVersion",
+        "public.Feedback",
+        "public.FeedbackResponse",
+        "public.LinkVisitorGroup",
+        "public.Message",
+        "public.PermissionGroupAccessControls",
+        "public.Reaction",
+        "public.TagItem",
+        "public.TaskActivity",
+        "public.TaskAssignment",
+        "public.ViewerGroupAccessControls",
+        "public.ViewerGroupMembership",
+        "public.ViewerInvitation",
+        "public.WorkflowExecution",
+        "public.WorkflowStep"
+      ],
+      "3": [
+        "public.DocumentPage",
+        "public.WorkflowStepLog"
+      ]
+    },
+    "top_cascade_roots": [
+      {
+        "table": "public.Team",
+        "tables_wiped": 63,
+        "max_depth": 3
+      },
+      {
+        "table": "public.Dataroom",
+        "tables_wiped": 38,
+        "max_depth": 4
+      },
+      {
+        "table": "public.Document",
+        "tables_wiped": 28,
+        "max_depth": 4
+      },
+      {
+        "table": "public.Link",
+        "tables_wiped": 20,
+        "max_depth": 3
+      },
+      {
+        "table": "public.User",
+        "tables_wiped": 12,
+        "max_depth": 2
+      }
+    ],
+    "total_columns": 891,
+    "sensitive_columns_count": 17,
+    "sensitive_columns_sample": [
+      "public.Account.refresh_token",
+      "public.Account.access_token",
+      "public.Account.id_token",
+      "public.AgreementResponse.signerEmail",
+      "public.DataroomQuestionAssignment.email",
+      "public.IncomingWebhook.secret",
+      "public.Invitation.email",
+      "public.Link.password",
+      "public.LinkPreset.password",
+      "public.ReferralInvite.email",
+      "public.Session.sessionToken",
+      "public.TaskAssignment.email"
+    ],
+    "secdef_routines": 0
+  },
+  {
+    "slug": "triggerdev",
+    "name": "Trigger.dev",
+    "repo": "triggerdotdev/trigger.dev",
+    "category": "AI Background Jobs (YC)",
+    "orm": "Prisma",
+    "stars": 16942,
+    "commit": "4e62289041c2",
+    "status": "VERIFIED_STRICT",
+    "migrations_applied": 910,
+    "audit_ms": 132.2,
+    "xid_assigned": false,
+    "pgcage_audit_findings": 0,
+    "tables_count": 163,
+    "rls_enabled_tables": 0,
+    "rls_policies_count": 0,
+    "total_fks": 163,
+    "cascade_fks": 123,
+    "worst_1row_delete_root": "public.Organization",
+    "worst_1row_delete_tables_wiped": 53,
+    "worst_1row_delete_pct": 32.5,
+    "worst_1row_delete_max_depth": 3,
+    "worst_1row_delete_by_hop": {
+      "1": [
+        "public.CustomerQuery",
+        "public.ErrorGroupState",
+        "public.McpClientBlock",
+        "public.McpOrganizationPolicy",
+        "public.McpToolPolicy",
+        "public.MetricsDashboard",
+        "public.OrgMember",
+        "public.OrgMemberInvite",
+        "public.OrganizationIntegration",
+        "public.PlatformNotification",
+        "public.Project",
+        "public.RuntimeEnvironment",
+        "public.SupportAccessRequest",
+        "public.WorkerInstance",
+        "public.WorkerInstanceGroup",
+        "public.prompts"
+      ],
+      "2": [
+        "public.BackgroundWorker",
+        "public.BackgroundWorkerFile",
+        "public.BackgroundWorkerTask",
+        "public.BulkActionGroup",
+        "public.ConnectedGithubRepository",
+        "public.EnvironmentEncryptionKey",
+        "public.EnvironmentEncryptionPolicy",
+        "public.EnvironmentVariable",
+        "public.EnvironmentVariableIgnore",
+        "public.EnvironmentVariableValue",
+        "public.OrganizationProjectIntegration",
+        "public.PlatformNotificationInteraction",
+        "public.PlaygroundConversation",
+        "public.ProjectAlert",
+        "public.ProjectAlertChannel",
+        "public.ProjectAlertStorage",
+        "public.RevokedApiKey",
+        "public.RuntimeEnvironmentSession",
+        "public.SkewProtectionThresholdChange",
+        "public.TaskIdentifier",
+        "public.TaskQueue",
+        "public.TaskRunNumberCounter",
+        "public.TaskSchedule",
+        "public.TaskScheduleInstance",
+        "public.TrustedDeployEnvironment",
+        "public.TrustedDeployRepository",
+        "public.WorkerDeployment",
+        "public.WorkerDeploymentPromotion",
+        "public.WorkerGroupToken",
+        "public.api_keys",
+        "public.llm_models",
+        "public.prompt_versions"
+      ],
+      "3": [
+        "public.WorkerDeploymentMachine",
+        "public._BackgroundWorkerToBackgroundWorkerFile",
+        "public._BackgroundWorkerToTaskQueue",
+        "public.llm_prices",
+        "public.llm_pricing_tiers"
+      ]
+    },
+    "top_cascade_roots": [
+      {
+        "table": "public.Organization",
+        "tables_wiped": 53,
+        "max_depth": 3
+      },
+      {
+        "table": "public.Project",
+        "tables_wiped": 45,
+        "max_depth": 2
+      },
+      {
+        "table": "public.RuntimeEnvironment",
+        "tables_wiped": 28,
+        "max_depth": 2
+      },
+      {
+        "table": "public.TaskRun",
+        "tables_wiped": 8,
+        "max_depth": 3
+      },
+      {
+        "table": "public.BackgroundWorker",
+        "tables_wiped": 7,
+        "max_depth": 2
+      }
+    ],
+    "total_columns": 2569,
+    "sensitive_columns_count": 11,
+    "sensitive_columns_sample": [
+      "public.ImpersonationAuditLog.ipAddress",
+      "public.OrgMemberInvite.email",
+      "public.RevokedApiKey.apiKey",
+      "public.RuntimeEnvironment.apiKey",
+      "public.RuntimeEnvironment.pkApiKey",
+      "public.RuntimeEnvironmentSession.ipAddress",
+      "public.SkewProtectionThresholdChange.apiKeyName",
+      "public.User.email",
+      "public.User.pendingEmail",
+      "public.WebhookEndpoint.signingSecretKey",
+      "public.WebhookEndpoint.secretProvisioning"
+    ],
+    "secdef_routines": 0
+  },
+  {
+    "slug": "documenso",
+    "name": "Documenso",
+    "repo": "documenso/documenso",
+    "category": "E-Signature",
+    "orm": "Prisma",
+    "stars": 16063,
+    "commit": "b5d70eefb197",
+    "status": "VERIFIED_STRICT",
+    "migrations_applied": 171,
+    "audit_ms": 113.6,
+    "xid_assigned": false,
+    "pgcage_audit_findings": 0,
+    "tables_count": 58,
+    "rls_enabled_tables": 0,
+    "rls_policies_count": 0,
+    "total_fks": 73,
+    "cascade_fks": 55,
+    "worst_1row_delete_root": "public.User",
+    "worst_1row_delete_tables_wiped": 37,
+    "worst_1row_delete_pct": 63.8,
+    "worst_1row_delete_max_depth": 3,
+    "worst_1row_delete_by_hop": {
+      "1": [
+        "public.Account",
+        "public.AdminTag",
+        "public.ApiToken",
+        "public.Envelope",
+        "public.Folder",
+        "public.Organisation",
+        "public.OrganisationMember",
+        "public.Passkey",
+        "public.PasswordResetToken",
+        "public.Session",
+        "public.UserSecurityAuditLog",
+        "public.VerificationToken",
+        "public.Webhook"
+      ],
+      "2": [
+        "public.DocumentShareLink",
+        "public.EmailDomain",
+        "public.EmbedSignature",
+        "public.EnvelopeAttachment",
+        "public.EnvelopeContent",
+        "public.EnvelopeItem",
+        "public.Field",
+        "public.OrganisationEmail",
+        "public.OrganisationGroup",
+        "public.OrganisationGroupMember",
+        "public.OrganisationMemberInvite",
+        "public.OrganisationMonthlyStat",
+        "public.Recipient",
+        "public.Subscription",
+        "public.Team",
+        "public.TemplateDirectLink",
+        "public.WebhookCall"
+      ],
+      "3": [
+        "public.CscCredential",
+        "public.CscSession",
+        "public.Signature",
+        "public.TeamEmail",
+        "public.TeamEmailVerification",
+        "public.TeamGroup",
+        "public.TeamProfile"
+      ]
+    },
+    "top_cascade_roots": [
+      {
+        "table": "public.User",
+        "tables_wiped": 37,
+        "max_depth": 3
+      },
+      {
+        "table": "public.Organisation",
+        "tables_wiped": 30,
+        "max_depth": 4
+      },
+      {
+        "table": "public.TeamGlobalSettings",
+        "tables_wiped": 20,
+        "max_depth": 4
+      },
+      {
+        "table": "public.Team",
+        "tables_wiped": 19,
+        "max_depth": 3
+      },
+      {
+        "table": "public.Envelope",
+        "tables_wiped": 10,
+        "max_depth": 2
+      }
+    ],
+    "total_columns": 547,
+    "sensitive_columns_count": 25,
+    "sensitive_columns_sample": [
+      "public.Account.refresh_token",
+      "public.Account.access_token",
+      "public.Account.id_token",
+      "public.Account.password",
+      "public.DocumentAuditLog.email",
+      "public.DocumentAuditLog.ipAddress",
+      "public.DocumentMeta.emailReplyTo",
+      "public.DocumentShareLink.email",
+      "public.EmailDomain.privateKey",
+      "public.OrganisationAuthenticationPortal.clientSecret",
+      "public.OrganisationEmail.email",
+      "public.OrganisationEmail.emailName"
+    ],
+    "secdef_routines": 0
+  },
+  {
+    "slug": "rallly",
+    "name": "Rallly",
+    "repo": "lukevella/rallly",
+    "category": "Group Scheduling SaaS",
+    "orm": "Prisma",
+    "stars": 5408,
+    "commit": "307a6436215c",
+    "status": "VERIFIED_STRICT",
+    "migrations_applied": 179,
+    "audit_ms": 70.6,
+    "xid_assigned": false,
+    "pgcage_audit_findings": 0,
+    "tables_count": 41,
+    "rls_enabled_tables": 0,
+    "rls_policies_count": 0,
+    "total_fks": 59,
+    "cascade_fks": 48,
+    "worst_1row_delete_root": "public.users",
+    "worst_1row_delete_tables_wiped": 34,
+    "worst_1row_delete_pct": 82.9,
+    "worst_1row_delete_max_depth": 3,
+    "worst_1row_delete_by_hop": {
+      "1": [
+        "public.accounts",
+        "public.calendar_connections",
+        "public.comments",
+        "public.conferencing_connections",
+        "public.credentials",
+        "public.event_types",
+        "public.nonprofit_applications",
+        "public.payment_methods",
+        "public.polls",
+        "public.queued_emails",
+        "public.scheduled_events",
+        "public.sessions",
+        "public.sheets",
+        "public.space_member_invites",
+        "public.space_members",
+        "public.spaces",
+        "public.subscriptions",
+        "public.user_notification_preferences"
+      ],
+      "2": [
+        "public.contact_groups",
+        "public.contacts",
+        "public.options",
+        "public.participants",
+        "public.poll_activities",
+        "public.poll_invites",
+        "public.provider_calendars",
+        "public.rescheduled_event_dates",
+        "public.scheduled_event_invites",
+        "public.sheet_slots",
+        "public.space_api_keys",
+        "public.space_usage",
+        "public.space_webhooks",
+        "public.votes"
+      ],
+      "3": [
+        "public.contact_group_members",
+        "public.webhook_deliveries"
+      ]
+    },
+    "top_cascade_roots": [
+      {
+        "table": "public.users",
+        "tables_wiped": 34,
+        "max_depth": 3
+      },
+      {
+        "table": "public.spaces",
+        "tables_wiped": 17,
+        "max_depth": 2
+      },
+      {
+        "table": "public.polls",
+        "tables_wiped": 6,
+        "max_depth": 1
+      },
+      {
+        "table": "public.credentials",
+        "tables_wiped": 3,
+        "max_depth": 2
+      },
+      {
+        "table": "public.scheduled_events",
+        "tables_wiped": 2,
+        "max_depth": 1
+      }
+    ],
+    "total_columns": 430,
+    "sensitive_columns_count": 14,
+    "sensitive_columns_sample": [
+      "public.accounts.refresh_token",
+      "public.accounts.access_token",
+      "public.accounts.id_token",
+      "public.accounts.password",
+      "public.calendar_connections.email",
+      "public.conferencing_connections.email",
+      "public.credentials.secret",
+      "public.instance_licenses.licensee_email",
+      "public.license_validations.ip_address",
+      "public.licenses.licensee_email",
+      "public.participants.email",
+      "public.sessions.ip_address"
+    ],
+    "secdef_routines": 0
+  },
+  {
+    "slug": "openpanel",
+    "name": "OpenPanel",
+    "repo": "openpanel-dev/openpanel",
+    "category": "Product Analytics SaaS",
+    "orm": "Prisma",
+    "stars": 7372,
+    "commit": "a38958421c33",
+    "status": "VERIFIED_STRICT",
+    "migrations_applied": 166,
+    "audit_ms": 78.3,
+    "xid_assigned": false,
+    "pgcage_audit_findings": 0,
+    "tables_count": 39,
+    "rls_enabled_tables": 0,
+    "rls_policies_count": 0,
+    "total_fks": 54,
+    "cascade_fks": 51,
+    "worst_1row_delete_root": "public.organizations",
+    "worst_1row_delete_tables_wiped": 25,
+    "worst_1row_delete_pct": 64.1,
+    "worst_1row_delete_max_depth": 3,
+    "worst_1row_delete_by_hop": {
+      "1": [
+        "public.clients",
+        "public.conversations",
+        "public.dashboards",
+        "public.integrations",
+        "public.invites",
+        "public.members",
+        "public.projects",
+        "public.share_dashboards",
+        "public.share_reports",
+        "public.share_widgets",
+        "public.shares"
+      ],
+      "2": [
+        "public._IntegrationToNotificationRule",
+        "public.chat_messages",
+        "public.cohorts",
+        "public.custom_events",
+        "public.event_meta",
+        "public.export_watermarks",
+        "public.gsc_connections",
+        "public.imports",
+        "public.member_projects",
+        "public.notification_rules",
+        "public.notifications",
+        "public.references",
+        "public.reports"
+      ],
+      "3": [
+        "public.report_layouts"
+      ]
+    },
+    "top_cascade_roots": [
+      {
+        "table": "public.organizations",
+        "tables_wiped": 25,
+        "max_depth": 3
+      },
+      {
+        "table": "public.projects",
+        "tables_wiped": 22,
+        "max_depth": 2
+      },
+      {
+        "table": "public.users",
+        "tables_wiped": 11,
+        "max_depth": 2
+      },
+      {
+        "table": "public.dashboards",
+        "tables_wiped": 4,
+        "max_depth": 2
+      },
+      {
+        "table": "public.integrations",
+        "tables_wiped": 3,
+        "max_depth": 1
+      }
+    ],
+    "total_columns": 376,
+    "sensitive_columns_count": 19,
+    "sensitive_columns_sample": [
+      "public.accounts.accessToken",
+      "public.accounts.refreshToken",
+      "public.accounts.password",
+      "public.accounts.email",
+      "public.accounts.idToken",
+      "public.clients.secret",
+      "public.email_unsubscribes.email",
+      "public.gsc_connections.accessToken",
+      "public.gsc_connections.refreshToken",
+      "public.invites.email",
+      "public.members.email",
+      "public.salts.salt"
+    ],
+    "secdef_routines": 0
+  },
+  {
+    "slug": "typebot",
+    "name": "Typebot",
+    "repo": "baptisteArno/typebot.io",
+    "category": "Conversational Builder",
+    "orm": "Prisma",
+    "stars": 10711,
+    "commit": "545b2dfbd430",
+    "status": "VERIFIED_STRICT",
+    "migrations_applied": 84,
+    "audit_ms": 69.9,
+    "xid_assigned": false,
+    "pgcage_audit_findings": 0,
+    "tables_count": 31,
+    "rls_enabled_tables": 0,
+    "rls_policies_count": 0,
+    "total_fks": 31,
+    "cascade_fks": 26,
+    "worst_1row_delete_root": "public.Workspace",
+    "worst_1row_delete_tables_wiped": 20,
+    "worst_1row_delete_pct": 64.5,
+    "worst_1row_delete_max_depth": 3,
+    "worst_1row_delete_by_hop": {
+      "1": [
+        "public.ClaimableCustomPlan",
+        "public.Credentials",
+        "public.CustomDomain",
+        "public.DashboardFolder",
+        "public.MemberInWorkspace",
+        "public.Space",
+        "public.ThemeTemplate",
+        "public.Typebot",
+        "public.WorkspaceInvitation"
+      ],
+      "2": [
+        "public.CollaboratorsOnTypebots",
+        "public.Invitation",
+        "public.PublicTypebot",
+        "public.Result",
+        "public.Webhook"
+      ],
+      "3": [
+        "public.Answer",
+        "public.AnswerV2",
+        "public.Log",
+        "public.RuntimeMediaIdCache",
+        "public.SetVariableHistoryItem",
+        "public.VisitedEdge"
+      ]
+    },
+    "top_cascade_roots": [
+      {
+        "table": "public.Workspace",
+        "tables_wiped": 20,
+        "max_depth": 3
+      },
+      {
+        "table": "public.Typebot",
+        "tables_wiped": 11,
+        "max_depth": 2
+      },
+      {
+        "table": "public.User",
+        "tables_wiped": 6,
+        "max_depth": 1
+      },
+      {
+        "table": "public.Result",
+        "tables_wiped": 5,
+        "max_depth": 1
+      },
+      {
+        "table": "public.PublicTypebot",
+        "tables_wiped": 1,
+        "max_depth": 1
+      }
+    ],
+    "total_columns": 245,
+    "sensitive_columns_count": 10,
+    "sensitive_columns_sample": [
+      "public.Account.refresh_token",
+      "public.Account.access_token",
+      "public.Account.id_token",
+      "public.Account.oauth_token_secret",
+      "public.Account.oauth_token",
+      "public.Invitation.email",
+      "public.Session.sessionToken",
+      "public.SuppressedEmail.email",
+      "public.User.email",
+      "public.WorkspaceInvitation.email"
+    ],
+    "secdef_routines": 0
+  },
+  {
+    "slug": "hoppscotch",
+    "name": "Hoppscotch",
+    "repo": "hoppscotch/hoppscotch",
+    "category": "API DevTool",
+    "orm": "Prisma",
+    "stars": 81089,
+    "commit": "f690151d3f26",
+    "status": "VERIFIED_STRICT",
+    "migrations_applied": 22,
+    "audit_ms": 59.9,
+    "xid_assigned": false,
+    "pgcage_audit_findings": 0,
+    "tables_count": 23,
+    "rls_enabled_tables": 0,
+    "rls_policies_count": 0,
+    "total_fks": 22,
+    "cascade_fks": 20,
+    "worst_1row_delete_root": "public.User",
+    "worst_1row_delete_tables_wiped": 9,
+    "worst_1row_delete_pct": 39.1,
+    "worst_1row_delete_max_depth": 1,
+    "worst_1row_delete_by_hop": {
+      "1": [
+        "public.Account",
+        "public.InvitedUsers",
+        "public.PersonalAccessToken",
+        "public.UserCollection",
+        "public.UserEnvironment",
+        "public.UserHistory",
+        "public.UserRequest",
+        "public.UserSettings",
+        "public.VerificationToken"
+      ]
+    },
+    "top_cascade_roots": [
+      {
+        "table": "public.User",
+        "tables_wiped": 9,
+        "max_depth": 1
+      },
+      {
+        "table": "public.Team",
+        "tables_wiped": 5,
+        "max_depth": 1
+      },
+      {
+        "table": "public.MockServer",
+        "tables_wiped": 2,
+        "max_depth": 1
+      },
+      {
+        "table": "public.TeamCollection",
+        "tables_wiped": 1,
+        "max_depth": 1
+      },
+      {
+        "table": "public.UserCollection",
+        "tables_wiped": 1,
+        "max_depth": 1
+      }
+    ],
+    "total_columns": 171,
+    "sensitive_columns_count": 8,
+    "sensitive_columns_sample": [
+      "public.Account.providerRefreshToken",
+      "public.Account.providerAccessToken",
+      "public.InvitedUsers.adminEmail",
+      "public.InvitedUsers.inviteeEmail",
+      "public.MockServerLog.ipAddress",
+      "public.TeamInvitation.inviteeEmail",
+      "public.User.email",
+      "public.User.refreshToken"
+    ],
+    "secdef_routines": 0
+  },
+  {
+    "slug": "listmonk",
+    "name": "listmonk",
+    "repo": "knadh/listmonk",
+    "category": "Newsletter & Mailing List Manager",
+    "orm": "Raw SQL",
+    "stars": 24654,
+    "commit": "185b0a6fd2a9",
+    "status": "VERIFIED_STRICT",
+    "migrations_applied": 1,
+    "audit_ms": 67.7,
+    "xid_assigned": false,
+    "pgcage_audit_findings": 0,
+    "tables_count": 16,
+    "rls_enabled_tables": 0,
+    "rls_policies_count": 0,
+    "total_fks": 19,
+    "cascade_fks": 10,
+    "worst_1row_delete_root": "public.campaigns",
+    "worst_1row_delete_tables_wiped": 4,
+    "worst_1row_delete_pct": 25.0,
+    "worst_1row_delete_max_depth": 1,
+    "worst_1row_delete_by_hop": {
+      "1": [
+        "public.campaign_lists",
+        "public.campaign_media",
+        "public.campaign_views",
+        "public.link_clicks"
+      ]
+    },
+    "top_cascade_roots": [
+      {
+        "table": "public.campaigns",
+        "tables_wiped": 4,
+        "max_depth": 1
+      },
+      {
+        "table": "public.lists",
+        "tables_wiped": 2,
+        "max_depth": 1
+      },
+      {
+        "table": "public.subscribers",
+        "tables_wiped": 2,
+        "max_depth": 1
+      },
+      {
+        "table": "public.links",
+        "tables_wiped": 1,
+        "max_depth": 1
+      }
+    ],
+    "total_columns": 127,
+    "sensitive_columns_count": 4,
+    "sensitive_columns_sample": [
+      "public.campaigns.from_email",
+      "public.subscribers.email",
+      "public.users.password",
+      "public.users.email"
+    ],
+    "secdef_routines": 0
+  },
+  {
+    "slug": "basejump",
+    "name": "Basejump",
+    "repo": "usebasejump/basejump",
+    "category": "Supabase SaaS Kit",
+    "orm": "Supabase SQL",
+    "stars": 3000,
+    "commit": "7a1f95ccef74",
+    "status": "VERIFIED_STRICT",
+    "migrations_applied": 4,
+    "audit_ms": 37.9,
+    "xid_assigned": false,
+    "pgcage_audit_findings": 0,
+    "tables_count": 6,
+    "rls_enabled_tables": 6,
+    "rls_policies_count": 13,
+    "total_fks": 5,
+    "cascade_fks": 5,
+    "worst_1row_delete_root": "basejump.accounts",
+    "worst_1row_delete_tables_wiped": 4,
+    "worst_1row_delete_pct": 66.7,
+    "worst_1row_delete_max_depth": 1,
+    "worst_1row_delete_by_hop": {
+      "1": [
+        "basejump.account_user",
+        "basejump.billing_customers",
+        "basejump.billing_subscriptions",
+        "basejump.invitations"
+      ]
+    },
+    "top_cascade_roots": [
+      {
+        "table": "basejump.accounts",
+        "tables_wiped": 4,
+        "max_depth": 1
+      },
+      {
+        "table": "basejump.billing_customers",
+        "tables_wiped": 1,
+        "max_depth": 1
+      }
+    ],
+    "total_columns": 50,
+    "sensitive_columns_count": 1,
+    "sensitive_columns_sample": [
+      "basejump.billing_customers.email"
+    ],
+    "secdef_routines": 9
+  },
+  {
+    "slug": "umami",
+    "name": "Umami",
+    "repo": "umami-software/umami",
+    "category": "Web Analytics",
+    "orm": "Prisma",
+    "stars": 40726,
+    "commit": "71b7be542490",
+    "status": "VERIFIED_STRICT",
+    "migrations_applied": 27,
+    "audit_ms": 74.3,
+    "xid_assigned": false,
+    "pgcage_audit_findings": 0,
+    "tables_count": 29,
+    "rls_enabled_tables": 0,
+    "rls_policies_count": 0,
+    "total_fks": 1,
+    "cascade_fks": 1,
+    "worst_1row_delete_root": "public.user",
+    "worst_1row_delete_tables_wiped": 1,
+    "worst_1row_delete_pct": 3.4,
+    "worst_1row_delete_max_depth": 1,
+    "worst_1row_delete_by_hop": {
+      "1": [
+        "public.api_key"
+      ]
+    },
+    "top_cascade_roots": [
+      {
+        "table": "public.user",
+        "tables_wiped": 1,
+        "max_depth": 1
+      }
+    ],
+    "total_columns": 259,
+    "sensitive_columns_count": 2,
+    "sensitive_columns_sample": [
+      "public.two_factor_auth.secret",
+      "public.user.password"
+    ],
+    "secdef_routines": 0
+  },
+  {
+    "slug": "fider",
+    "name": "Fider",
+    "repo": "getfider/fider",
+    "category": "Product Feedback",
+    "orm": "Raw SQL",
+    "stars": 4676,
+    "commit": "75df434c588a",
+    "status": "VERIFIED_STRICT",
+    "migrations_applied": 99,
+    "audit_ms": 52.9,
+    "xid_assigned": false,
+    "pgcage_audit_findings": 0,
+    "tables_count": 23,
+    "rls_enabled_tables": 0,
+    "rls_policies_count": 0,
+    "total_fks": 47,
+    "cascade_fks": 1,
+    "worst_1row_delete_root": "public.tenants",
+    "worst_1row_delete_tables_wiped": 1,
+    "worst_1row_delete_pct": 4.3,
+    "worst_1row_delete_max_depth": 1,
+    "worst_1row_delete_by_hop": {
+      "1": [
+        "public.tenant_providers"
+      ]
+    },
+    "top_cascade_roots": [
+      {
+        "table": "public.tenants",
+        "tables_wiped": 1,
+        "max_depth": 1
+      }
+    ],
+    "total_columns": 198,
+    "sensitive_columns_count": 5,
+    "sensitive_columns_sample": [
+      "public.email_verifications.email",
+      "public.oauth_providers.client_secret",
+      "public.oauth_providers.json_user_email_path",
+      "public.users.email",
+      "public.users.api_key"
+    ],
+    "secdef_routines": 0
+  },
+  {
+    "slug": "supabase-starter",
+    "name": "Supabase Stripe Starter",
+    "repo": "vercel/nextjs-subscription-payments",
+    "category": "SaaS Billing",
+    "orm": "Supabase SQL",
+    "stars": 7000,
+    "commit": "3aa0d956fb46",
+    "status": "VERIFIED_STRICT",
+    "migrations_applied": 1,
+    "audit_ms": 33.9,
+    "xid_assigned": false,
+    "pgcage_audit_findings": 0,
+    "tables_count": 5,
+    "rls_enabled_tables": 5,
+    "rls_policies_count": 5,
+    "total_fks": 2,
+    "cascade_fks": 0,
+    "worst_1row_delete_root": null,
+    "worst_1row_delete_tables_wiped": 0,
+    "worst_1row_delete_pct": 0.0,
+    "worst_1row_delete_max_depth": 0,
+    "worst_1row_delete_by_hop": {},
+    "top_cascade_roots": [],
+    "total_columns": 39,
+    "sensitive_columns_count": 0,
+    "sensitive_columns_sample": [],
+    "secdef_routines": 1
+  },
+  {
+    "slug": "river",
+    "name": "River Queue",
+    "repo": "riverqueue/river",
+    "category": "Job Queue",
+    "orm": "Raw SQL",
+    "stars": 5992,
+    "commit": "1f19003d1b65",
+    "status": "VERIFIED_STRICT",
+    "migrations_applied": 8,
+    "audit_ms": 52.5,
+    "xid_assigned": false,
+    "pgcage_audit_findings": 0,
+    "tables_count": 5,
+    "rls_enabled_tables": 0,
+    "rls_policies_count": 0,
+    "total_fks": 0,
+    "cascade_fks": 0,
+    "worst_1row_delete_root": null,
+    "worst_1row_delete_tables_wiped": 0,
+    "worst_1row_delete_pct": 0.0,
+    "worst_1row_delete_max_depth": 0,
+    "worst_1row_delete_by_hop": {},
+    "top_cascade_roots": [],
+    "total_columns": 34,
+    "sensitive_columns_count": 0,
+    "sensitive_columns_sample": [],
+    "secdef_routines": 0
+  }
+]

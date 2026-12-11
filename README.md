@@ -4,6 +4,9 @@
 
 Prompt guardrails are probabilistic. SQL-text proxies and MCP auth gateways are blind to live state and stateless under concurrency. Copy-on-write DB branches diverge the millisecond production takes a write and cannot merge row mutations back.
 
+> **Empirical Study (Dec 2026):** We strictly replayed **15 famous open-source PostgreSQL startups** (322,405★, 718 tables — Langfuse, Cal.com, Papermark, Trigger.dev, Documenso, Hoppscotch, Umami, listmonk, and more) on PostgreSQL 18.7: **98.5% of real tables have zero RLS**, and a single 1-row `DELETE` silently cascades across **up to 84 of 99 tables**.
+> **[Interactive 15-Startup Explorer & Live Unmodified Papermark Cascade Proof →](https://aritsyg.github.io/pgcage/)** · [Full Markdown Report](docs/ecosystem-blast-radius-report.md) · [12-Case Calibrated Fault-Injection Trial](bench/TRIAL_REPORT.md)
+
 **`pgcage` enforces agent custody inside the PostgreSQL transaction boundary itself** — one open-source engine spanning the full autonomy ladder:
 
 1. **Stage 1 — Observe & Bound (`pgcage try` / `audit`, Read-Only):** Zero-write catalog X-ray (`xid_assigned = false`, `<250 ms`) and `Worst-Case Card` exposing real blast radius, transitive `SET ROLE` escapes, `TRUNCATE` RLS bypasses, and `ON DELETE CASCADE` chains on any live Postgres role.
