@@ -164,7 +164,7 @@ def test_release_workflow_and_packaging_metadata() -> None:
     assert "permissions:\n  contents: read" in wf
     assert "id-token: write" in wf
     assert "environment:\n      name: pypi" in wf
-    assert "uses: pypa/gh-action-pypi-publish@release/v1" in wf
+    assert "uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086" in wf
     for forbidden in ("PYPI_API_TOKEN", "PYPI_TOKEN", "TWINE_PASSWORD", "secrets.PYPI", "pull_request_target"):
         assert forbidden not in wf, forbidden
 
@@ -181,12 +181,10 @@ def test_release_workflow_and_packaging_metadata() -> None:
     ):
         assert required in wf, required
 
-    # Third-party actions are pinned to commit SHAs (except the requested pypa release/v1 publisher)
+    # Every third-party action (including pypa/gh-action-pypi-publish) is pinned to a 40-char commit SHA
     uses = re.findall(r"^\s+(?:- )?uses:\s*(\S+)", wf, re.M)
-    assert "pypa/gh-action-pypi-publish@release/v1" in uses
+    assert any(ref.startswith("pypa/gh-action-pypi-publish@") for ref in uses)
     for ref in uses:
-        if ref == "pypa/gh-action-pypi-publish@release/v1":
-            continue
         assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), f"unpinned action ref: {ref}"
 
     # Packaging metadata in pyproject.toml
